@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>태고: 잃어버린 섬</title>
-<link rel="modulepreload" href="g-e81dfe75cb.js">
+<link rel="modulepreload" href="g-b1dd8f38bb.js">
 <link rel="preload" as="fetch" crossorigin href="a/world.json?v=cf8d21">
 <link rel="preload" as="fetch" crossorigin href="a/world_h.bin?v=ae2abd">
 <link rel="preload" as="fetch" crossorigin href="a/world_m.bin?v=0901e1">
@@ -82,6 +82,6 @@
 /* 준비되기 전에 눌러도 기억해 두었다가 이어서 시작한다 */
 (() => { const want = b => { if (document.body.dataset.s !== 'load') return; window.__want = b.id; document.body.classList.add('wait'); }; for (const id of ['go', 'coop']) { const b = document.getElementById(id); b.addEventListener('click', () => want(b)); } if (matchMedia('(pointer:coarse)').matches || /[?&]touch/.test(location.search)) document.body.classList.add('touch'); try { if (localStorage.getItem('taego.save')) document.getElementById('go').textContent = '이어서 조사하기'; } catch { } const e = document.getElementById('err'); if (!document.createElement('canvas').getContext('webgl2')) { e.hidden = false; e.textContent = '이 브라우저는 3D 화면(WebGL2)을 지원하지 않습니다. 최신 크롬, 엣지, 사파리에서 열어 주세요.'; } })();
 </script>
-<script type="module" src="g-e81dfe75cb.js"></script>
+<script type="module" src="g-b1dd8f38bb.js"></script>
 </body>
 </html>

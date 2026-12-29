@@ -112,7 +112,7 @@ export class Dino {
 /* 서식지: 종, x, z, 마릿수, 반경 */
 let Z0 = null; const zones = () => Z0 ||= [
       // 상륙 해안·남부 숲: 온순한 이웃이 먼저 맞는다
-      ['ovi', 236, 702, 4, 12], ['para', 212, 680, 5, 14], ['trike', 274, 655, 3, 16], ['brachio', 238, 608, 2, 20], ['compy', 204, 648, 5, 10], ['galli', 304, 618, 7, 24], ['ptera', 300, 780, 3, 30], ['iguan', 52, 610, 4, 20], ['ovi', 250, 556, 3, 12], ['pachy', 285, 566, 4, 18], ['stego', 48, 528, 3, 18], ['para', 330, 520, 4, 24], ['dilo', 150, 440, 2, 16],
+      ['ovi', 236, 702, 4, 12], ['para', 212, 680, 5, 14], ['trike', 274, 655, 3, 16], ['brachio', 238, 608, 2, 20], ['compy', 204, 648, 5, 10], ['galli', 304, 618, 7, 24], ['ptera', 324, 630, 3, 20], ['iguan', 52, 610, 4, 20], ['ovi', 250, 556, 3, 12], ['pachy', 285, 566, 4, 18], ['stego', 48, 528, 3, 18], ['para', 330, 520, 4, 24], ['dilo', 150, 440, 2, 16],
       // 바람의 초원
       ['trike', 470, 120, 5, 32], ['trike', 360, 300, 4, 28], ['para', 560, 250, 7, 36], ['galli', 480, 210, 9, 42], ['galli', 620, 120, 6, 34], ['iguan', 420, 380, 6, 32], ['stego', 420, 30, 4, 26], ['anky', 600, 330, 3, 22], ['brachio', 300, 180, 3, 38], ['brachio', 520, 420, 2, 30], ['pachy', 640, 220, 5, 26], ['allo', 560, -20, 2, 20], ['compy', 180, 200, 7, 16], ['quetz', 560, 300, 2, 40], ['theri', 260, 330, 2, 22],
       // 중앙·호수
@@ -124,7 +124,7 @@ let Z0 = null; const zones = () => Z0 ||= [
       // 화산·북동
       ['rex', 540, -80, 1, 20], ['rex', -200, 600, 1, 20], ['raptor', 300, -250, 3, 22], ['carno', 640, -240, 1, 22], ['stego', 200, -40, 3, 22], ['trike', 420, -240, 3, 24], ['compy', 560, -200, 6, 16], ['anky', 260, -120, 2, 20],
       // 바닷가 하늘과 물가
-      ...(KIND.zones || []), ['ptera', 690, 420, 4, 44], ['ptera', -700, 420, 4, 44], ['quetz', -500, 560, 1, 40], ['spino', 700, 380, 1, 24], ['iguan', -420, 620, 4, 28]];
+      ...(KIND.zones || []), ['ptera', 690, 420, 4, 44], ['ptera', -640, 415, 4, 26], ['quetz', -500, 560, 1, 40], ['spino', 700, 380, 1, 24], ['iguan', -420, 620, 4, 28]];
 export const habitat = k => zones().filter(z => z[0] === k).map(z => ({ x: z[1], z: z[2] }));
 export class Dinos {
   constructor(game) { this.game = game; this.world = game.world; this.veg = game.veg; this.fx = game.fx; this.audio = game.audio; this.scene = game.scene; this.sky = game.sky; this.list = []; this.assets = {}; this.frame = 0; this.spawnT = 20; }
