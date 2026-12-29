@@ -2,7 +2,7 @@
 import { loadBin, clamp } from './util.js';
 let data = null;
 export async function loadHeroAnim(base) { if (data) return data; const [J, b] = await Promise.all([fetch(base + 'hero_anim.json').then(r => r.json()), loadBin(base + 'hero_anim.bin.json')]); const C = {}; const n = J.bones.length; for (const c of J.clips) C[c.n] = { ...c, Q: new Int16Array(b, c.q, c.f * n * 4), P: new Float32Array(b, c.p, c.f * 3) }; return data = { bones: J.bones, C }; }
-const UP = { Spine: .35, Spine1: .75, Spine2: 1, Neck: 1, Head: 1 }; const LOCO = { Walk: 1, Run: 1, Sprint: 1, CrouchWalk: 1 };
+const UP = { Spine: .35, Spine1: .75, Spine2: 1, Neck: 1, Head: 1 }; const LOCO = { Walk: 1, Run: 1, Sprint: 1, CrouchWalk: 1, Climb: 1 };
 export class HeroAnim {
   constructor(D, bone) { this.C = D.C; this.b = D.bones.map(k => bone[k]); const n = this.n = D.bones.length; this.up = Float32Array.from(D.bones, k => /Leg|Foot|Toe|Hips/.test(k) ? 0 : UP[k] ?? 1); this.w = { Idle: 1 }; this.t = {}; this.ph = 0; this.acts = []; this.A = new Float32Array(n * 4); this.T = new Float32Array(n * 4); this.hp = [0, 0, 0]; this.tp = [0, 0, 0]; }
   samp(c, t, out, pos) { const n4 = this.n * 4, x = c.loop ? (((t / c.d) % 1) + 1) % 1 * (c.f - 1) : clamp(t / c.d, 0, 1) * (c.f - 1); const i = Math.min(c.f - 1, Math.floor(x)), j = Math.min(c.f - 1, i + 1), k = x - i, Q = c.Q, a = i * n4, b = j * n4, s = 1 / 32767; for (let q = 0; q < n4; q++) out[q] = (Q[a + q] + (Q[b + q] - Q[a + q]) * k) * s; const P = c.P; for (let q = 0; q < 3; q++) pos[q] = P[i * 3 + q] + (P[j * 3 + q] - P[i * 3 + q]) * k; }

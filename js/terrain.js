@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { G, patch, depthMat } from './gfx.js';
 import { loadBin } from './util.js';
+import { carveSea, Decks } from './places.js';
 
 const img = url => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
 const pixels = i => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' }); x.drawImage(i, 0, 0); return x.getImageData(0, 0, i.width, i.height).data; };
@@ -20,6 +21,7 @@ export class World {
     const cr = (a, b, c, d) => (-a + 9 * b + 9 * c - d) / 16; const g0 = (x, z) => h0[Math.min(n - 1, Math.max(0, z)) * n + Math.min(n - 1, Math.max(0, x))];
     for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) { const v = h0[z * n + x]; H[(z * 2) * N1 + x * 2] = v; if (x < n - 1) H[(z * 2) * N1 + x * 2 + 1] = cr(g0(x - 1, z), v, g0(x + 1, z), g0(x + 2, z)); }
     for (let z = 0; z < n - 1; z++) { const r = z * 2 + 1; for (let x = 0; x < N1; x++) { const a = H[Math.max(0, r - 3) * N1 + x], b = H[(r - 1) * N1 + x], c = H[(r + 1) * N1 + x], d = H[Math.min(N1 - 1, r + 3) * N1 + x]; H[r * N1 + x] = cr(a, b, c, d); } }
+    carveSea(H, N1, HALF); this.decks = new Decks();
     this.crag(H, info, nz, NS);
     const D = new Float32Array(N1 * N1);
     for (let z = 1; z < N1 - 1; z++) for (let x = 1; x < N1 - 1; x++) {
@@ -50,7 +52,7 @@ export class World {
     const vor = (x, y, z) => { const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z); let f1 = 1e9, f2 = 1e9; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) { const h = hs(ix + a, iy + b, iz + c); const dx = ix + a + (h & 1023) / 1023 - x, dy = iy + b + ((h >>> 10) & 1023) / 1023 - y, dz = iz + c + ((h >>> 20) & 1023) / 1023 - z; const d = dx * dx + dy * dy + dz * dz; if (d < f1) { f2 = f1; f1 = d; o.id = h; o.dx = dx; o.dy = dy; o.dz = dz; } else if (d < f2) f2 = d; } o.e = Math.sqrt(f2) - Math.sqrt(f1); return o; };
     const nx = (x, z, k, q) => nz[(((z * k + q) % NS) * NS + (x * k + q * 3) % NS) * 4] / 255 - .5; const fall = info.fall, C = this.ctrl; const out = new Float32Array(N1 * N1);
     for (let z = 4; z < N1 - 4; z++) for (let x = 4; x < N1 - 4; x++) {
-      const i = z * N1 + x; let m = M[i]; if (m <= 0) continue; const c = ((z >> 1) * n + (x >> 1)) * 4; let road = C[c + 2]; if (x > 12 && z > 12 && x < N1 - 12 && z < N1 - 12) road = Math.max(road, C[c + 18], C[c - 14], C[c + 2 + 16 * n], C[c + 2 - 16 * n]); m *= 1 - Math.min(1, road / 90); const wx = x - HALF, wz = z - HALF; const fd = Math.hypot(wx - fall.x, wz - fall.z); m *= ss(26, 46, fd); const h = H[i]; m *= ss(-14, -2, h); if (m <= .01) continue;
+      const i = z * N1 + x; let m = M[i]; if (m <= 0) continue; const c = ((z >> 1) * n + (x >> 1)) * 4; let road = C[c + 2]; if (x > 12 && z > 12 && x < N1 - 12 && z < N1 - 12) road = Math.max(road, C[c + 18], C[c - 14], C[c + 2 + 16 * n], C[c + 2 - 16 * n]); m *= 1 - Math.min(1, road / 90); const wx = x - HALF, wz = z - HALF; const fd = Math.hypot(wx - fall.x, wz - fall.z); m *= ss(26, 46, fd); const h = H[i]; m *= Math.max(ss(-14, -2, h), ss(-21, -26, h) * .8); if (m <= .01) continue;
       const w1 = nx(x, z, 1, 11), w2 = nx(x, z, 1, 401), w3 = nx(x, z, 3, 77); let d = 0;
       let v = vor((x + w1 * 26) / 15, h / 12, (z + w2 * 26) / 15), r1 = (v.id & 255) / 255 - .5, r2 = ((v.id >>> 8) & 255) / 255 - .5, r3 = ((v.id >>> 16) & 255) / 255 - .5; d += r1 * 7.5 + (v.dx * r2 + v.dz * r3) * 11 - ss(.16, 0, v.e) * 2.6;
       v = vor((x + w2 * 12) / 5.6, (h + d) / 4.6, (z + w1 * 12) / 5.6); r1 = (v.id & 255) / 255 - .5; r2 = ((v.id >>> 8) & 255) / 255 - .5; r3 = ((v.id >>> 16) & 255) / 255 - .5; d += r1 * 2.6 + (v.dx * r2 + v.dz * r3) * 4.2 - ss(.2, 0, v.e) * 1.1;

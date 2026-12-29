@@ -25,7 +25,10 @@ vec3 fogColor(vec3 rd){vec3 d=normalize(vec3(rd.x,clamp(rd.y,.0,1.)*.5+.045,rd.z
  float s=max(dot(rd,uSunDir),0.);return (c*.92+uSunCol*(.012*pow(s,6.)+.05*pow(s,48.)))*uFogTint;}
 float fogAmount(vec3 ro,vec3 rd,float dist){float b=uFog.y;float k=rd.y*b;float f=abs(k)<1e-5?dist:(1.-exp(-clamp(dist*k,-40.,40.)))/k;
  float n=uFog.x*exp(-b*max(ro.y,-2.))*f;return 1.-exp(-(n+dist*uFog.z));}
-vec3 applyFog(vec3 c,vec3 ro,vec3 rd,float dist){if(uUnder>.5){vec3 w=vec3(.010,.075,.085)*(.15+uDay*1.6);return mix(w,c*vec3(.55,.92,.95),exp(-dist*vec3(.16,.075,.07)*1.0));}
+vec3 applyFog(vec3 c,vec3 ro,vec3 rd,float dist){if(uUnder>.5){float dp=(uUnder-1.)*100.,dq=max(dp-rd.y*dist,0.),lt=.11+uDay*1.6;
+  vec3 w=mix(vec3(.008,.088,.128),vec3(.0014,.010,.032),smoothstep(0.,50.,dp-rd.y*12.))*lt;w*=.42+.95*smoothstep(-.7,1.,rd.y);
+  float sh=0.;if(uSunDir.y>.05&&uDay>.1){vec2 sl=uSunDir.xz/max(uSunDir.y,.35)*.7;for(int i=0;i<6;i++){float t=(float(i)+.5)/6.*min(dist,44.);vec3 p=ro+rd*t;float y=max(dp-rd.y*t,0.);vec2 u=(p.xz+sl*y)*.038+uTime*vec2(.005,.0035);float n=textureLod(uNoise,u,0.).g*textureLod(uNoise,u*1.7-uTime*.004,0.).r;sh+=pow(clamp(n*2.3-.30,0.,1.),3.)*exp(-y*.05);}sh*=uDay*(1.-exp(-dist*.05))*(.5+.5*smoothstep(-.4,.7,rd.y));}
+  vec3 cc=c*exp(-dq*vec3(.020,.009,.006))*vec3(.92,1.02,1.02);return mix(w,cc,exp(-dist*vec3(.046,.0215,.0185)))+vec3(.10,.40,.44)*sh*.34;}
  return mix(c,fogColor(rd),fogAmount(ro,rd,dist));}
 float terrSh(vec3 p){vec2 u=wuv(p.xz);if(u.x<0.||u.y<0.||u.x>1.||u.y>1.)return 1.;float h=textureLod(uTSh,u,0.).r;return smoothstep(-1.5,7.,p.y-h);}
 float cloudShadow(vec3 p){vec2 q=(p.xz+uSunDir.xz/max(uSunDir.y,.12)*(900.-p.y))/5200.+uCloudOff;float n=textureLod(uNoise,q,1.).r*.7+textureLod(uNoise,q*3.1+.3,1.).r*.3;
@@ -176,7 +179,7 @@ export class Pipeline {
       void main(){vec3 c=texture2D(tCol,vUv).rgb;if(!(c.r+c.g+c.b<1e6))c=vec3(${globalThis.DBG?'9.,0.,9.':'0.'});float d=texture2D(tDepth,vUv).r;
        if(d<.99999){ if(uUseAO>.5){vec3 q=texture2D(tAO,vUv).rgb;float a=q.r;float l=dot(c,vec3(.3,.6,.1));vec3 am=mix(vec3(a),vec3(1.),clamp(l*.30,0.,.42)); am=pow(am,mix(vec3(.86,.96,1.06),vec3(1.),a)); c*=am; float lit=smoothstep(.10,.55,l/(dot(uSunCol,vec3(.3,.6,.1))*.12+.05)); c*=mix(vec3(1.),vec3(.50,.55,.64),(1.-q.b)*lit);}
         vec3 v=viewPos(vUv,d);float dist=length(v);vec3 rd=mat3(uInvView)*(v/dist);c=applyFog(c,uCam,rd,dist);}
-       else if(uUnder>.5){c=applyFog(c,uCam,vec3(0.,0.,1.),60.);}
+       else if(uUnder>.5){vec3 v=viewPos(vUv,.9);c=applyFog(c,uCam,mat3(uInvView)*normalize(v),120.);}
        gl_FragColor=vec4(min(c,vec3(60.)),1.);}`, { ...G, ...D, tCol: { value: null }, tAO: { value: null }, uUseAO: { value: 1 } });
     this.down = new FS(`varying vec2 vUv; uniform sampler2D tA; uniform vec2 uPx; uniform float uFirst;
       vec3 s(vec2 o){vec3 c=texture2D(tA,vUv+o*uPx).rgb;if(uFirst>.5){float l=max(c.r,max(c.g,c.b));c*=max(l-uFirst,0.)/max(l,1e-4);c/=1.+max(c.r,max(c.g,c.b))*.12;}return c;}
