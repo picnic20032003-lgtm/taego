@@ -129,6 +129,9 @@ export function depthMat(o = {}, map, alphaTest = 0) {
 }
 
 export const QUALITY = {
+  p1: { phone: true, name: '가볍게', scale: .62, cap: 1.25, msaa: 0, shadow: 768, shadowFar: 512, ao: false, soft: 0, mb: 0, rays: false, ssr: 0, grass: .16, veg: .35, tree0: 7, tree1: 32, bloom: true, fur: .3, lod: .75 },
+  p2: { phone: true, name: '보통', scale: .72, cap: 1.5, msaa: 0, shadow: 1024, shadowFar: 768, ao: false, soft: 0, mb: 0, rays: false, ssr: 0, grass: .28, veg: .5, tree0: 10, tree1: 44, bloom: true, fur: .5, lod: .85 },
+  p3: { phone: true, name: '선명하게', scale: .9, cap: 1.75, msaa: 0, shadow: 1536, shadowFar: 1024, ao: false, soft: 0, mb: 0, rays: true, ssr: 0, grass: .45, veg: .7, tree0: 15, tree1: 58, bloom: true, fur: .8, lod: 1 },
   low: { name: '낮음', scale: .7, msaa: 0, shadow: 1024, shadowFar: 1024, ao: false, soft: 0, mb: 0, rays: false, ssr: 0, grass: .35, veg: .55, tree0: 14, tree1: 55, bloom: true },
   mid: { name: '중간', scale: .85, msaa: 2, shadow: 2048, shadowFar: 1024, ao: true, soft: 1, mb: 0, rays: true, ssr: 12, grass: .65, veg: .8, tree0: 20, tree1: 75, bloom: true },
   high: { name: '높음', scale: 1, msaa: 4, shadow: 2048, shadowFar: 2048, ao: true, soft: 1, mb: 1, rays: true, ssr: 18, grass: 1, veg: 1, tree0: 26, tree1: 100, bloom: true },
@@ -210,11 +213,11 @@ export class Pipeline {
       void main(){float d=texture2D(tDepth,vUv).r; vec4 w=uInvView*vec4(viewPos(vUv,d),1.); vec4 q=uPrev*w; vec2 u0=q.xy/q.w*.5+.5; vec2 v=(vUv-u0)*uK; float z=linZ(d); v*=smoothstep(4.5,11.,z); float l=length(v); if(l>.035)v*=.035/l; vec3 c=texture2D(tCol,vUv).rgb; if(l<.0006){gl_FragColor=vec4(c,1.);return;} float j=ign(gl_FragCoord.xy); float n=1.; for(int i=0;i<7;i++){vec2 u=vUv+v*((float(i)+j)/7.-.5); float dz=linZ(texture2D(tDepth,u).r); float k=smoothstep(3.,7.,dz); c+=texture2D(tCol,u).rgb*k; n+=k;} gl_FragColor=vec4(c/n,1.);}`, { ...D, tCol: { value: null }, uPrev: { value: new THREE.Matrix4() }, uK: { value: .5 } }); this.pvp = null;
     this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true;
   }
-  setQuality(q) { this.q = typeof q === 'string' ? QUALITY[q] : q; this.w = 0; G.uSoft.value = this.q.soft; }
+  setQuality(q) { this.q = typeof q === 'string' ? QUALITY[q] || QUALITY.mid : q; this.w = 0; G.uSoft.value = this.q.soft; }
   resize(w, h) {
-    const s = this.q.scale * this.dyn * Math.min(devicePixelRatio || 1, 1.5); const W = Math.max(320, Math.round(w * s)), H = Math.max(180, Math.round(h * s));
+    const s = this.q.scale * this.dyn * Math.min(devicePixelRatio || 1, this.q.cap || 1.5); const W = Math.max(240, Math.round(w * s)), H = Math.max(180, Math.round(h * s));
     if (W === this.w && H === this.h) return;
-    this.w = W; this.h = H; this.r.setPixelRatio(1); this.r.setSize(Math.round(w * Math.min(devicePixelRatio || 1, 1.5)), Math.round(h * Math.min(devicePixelRatio || 1, 1.5)), false);
+    this.w = W; this.h = H; this.r.setPixelRatio(1); { const o = Math.min(devicePixelRatio || 1, this.q.cap || 1.5); this.r.setSize(Math.round(w * o), Math.round(h * o), false); }
     this.rts?.forEach(t => { t.depthTexture?.dispose(); t.dispose(); });
     const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, ...o });
     const dt = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); dt.minFilter = dt.magFilter = THREE.NearestFilter;

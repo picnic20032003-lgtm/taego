@@ -1,0 +1,54 @@
+// 파밍: 버려진 배낭·장비 상자·식량 상자·젖은 궤짝. 이틀쯤 지나면 다시 채워진다(각자 따로 줍는다)
+import * as THREE from 'three';
+import { G } from './gfx.js';
+import * as Pr from './props.js';
+import { rng } from './veg.js';
+import { SEA, ISLES, TOWERS, isleTop } from './places.js';
+import { ITEMS, WEAPONS, WI, KINDS, roll, GUNS } from './data.js';
+import { clamp } from './util.js';
+const { rbox, tr, mesh, std } = Pr; const REFILL = 1.6;
+const models = M => {
+  const strap = std({ color: 0x2b241b, roughness: .95 }), al = std({ color: 0x9aa1a3, roughness: .42, metalness: .55 }), ice = std({ color: 0x3f7f9c, roughness: .55 }), wet = std({ color: 0x4c3b28, roughness: .6 }), cloth = std({ color: 0x6f5a34, roughness: .95 }), pale = std({ color: 0xd8d6cc, roughness: .6 }); const Q = {};
+  { const g = new THREE.Group(); g.add(mesh([tr(rbox(.42, .52, .24, .07, 3), 0, .27, 0, -.16), tr(rbox(.30, .22, .12, .04, 3), 0, .20, .16, -.16), tr(rbox(.40, .10, .26, .04, 3), 0, .53, -.05, -.10)], cloth)); g.add(mesh([tr(rbox(.05, .50, .02, .008), -.11, .29, .135, -.16), tr(rbox(.05, .50, .02, .008), .11, .29, .135, -.16), tr(new THREE.CylinderGeometry(.075, .075, .46, 12), 0, .64, -.07, 0, 0, Math.PI / 2)], strap)); Q.bag = g; }
+  { const g = new THREE.Group(); g.add(mesh([tr(rbox(.92, .26, .44, .03), 0, .15, 0), tr(rbox(.94, .10, .46, .03), 0, .335, 0)], al)); g.add(mesh([tr(rbox(.10, .11, .03, .006), -.28, .27, .235), tr(rbox(.10, .11, .03, .006), .28, .27, .235), tr(rbox(.24, .035, .035, .01), 0, .25, .26), ...[-.44, .44].flatMap(x => [-.2, .2].map(z => tr(rbox(.07, .40, .07, .02), x, .2, z)))], M.dark)); Q.case = g; }
+  { const g = new THREE.Group(); g.add(mesh([tr(rbox(.62, .34, .40, .04), 0, .18, 0)], ice)); g.add(mesh([tr(rbox(.66, .09, .44, .03), 0, .39, 0)], pale)); g.add(mesh([tr(rbox(.40, .03, .04, .01), 0, .46, 0), tr(rbox(.03, .22, .05, .01), -.34, .24, 0), tr(rbox(.03, .22, .05, .01), .34, .24, 0)], M.dark)); Q.cool = g; }
+  { const g = new THREE.Group(); g.add(mesh([tr(rbox(.80, .40, .50, .03), 0, .20, 0), tr(rbox(.82, .16, .52, .06, 3), 0, .47, 0)], wet)); g.add(mesh([tr(rbox(.05, .60, .54, .01), -.27, .28, 0), tr(rbox(.05, .60, .54, .01), .27, .28, 0), tr(rbox(.12, .14, .03, .01), 0, .40, .27)], M.metal)); Q.sea = g; }
+  return Q;
+};
+export class Loot {
+  constructor(g) { this.g = g; this.own = new Set(['axe', 'dart']); this.L = []; this.clock = 0; this.found = 0; this.bombs = []; }
+  has(id) { return this.own.has(id); }
+  /* 자리: 길가·야영지·유적·해변·탑 밑·배 주변. 씨앗이 같아 모두 같은 섬을 본다 */
+  build() {
+    const g = this.g, W = g.world, R = rng(7331), Q = models(g.mats), S = g.scene, X = g.explore; const spots = []; const ok = (x, z) => { const h = W.height(x, z); return Math.abs(x) < 960 && Math.abs(z) < 960 && h > 1.2 && W.water(x, z) < h - .2 && 1 - W.normal(x, z, new THREE.Vector3(), 1.2).y < .16; };
+    const put = (k, x, z, r = 0, gun) => { for (let i = 0; i < 26; i++) { const a = R() * 6.28, d = r * Math.sqrt(R()) + i * .4, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (!ok(px, pz) || spots.some(s => Math.hypot(s.x - px, s.z - pz) < 7)) continue; spots.push({ k, x: px, z: pz, y: W.height(px, pz), gun }); return; } };
+    const RD = W.info.roads; for (const L of RD) for (let i = 4; i < L.length; i += 11) put(R() < .62 ? 'bag' : R() < .5 ? 'cool' : 'case', L[i][0], L[i][2], 13);
+    const GF = { 1: 'pistol', 4: 'shotgun', 3: 'rifle', 7: 'sniper' }; for (const c of g.play.camps) { put('case', c.x, c.z, 11, GF[c.i]); put(c.i % 2 ? 'bag' : 'cool', c.x, c.z, 13); if (c.home) put('bag', c.x - 40, c.z - 34, 16); }
+    for (const t of TOWERS) { put('case', t.x, t.z, 12); put('bag', t.x, t.z, 26); } for (const p of X.pois) if (p.y0 === undefined && p.y1 === undefined && W.height(p.x, p.z) > 1) { put('case', p.x, p.z, p.r * .7); put('bag', p.x, p.z, p.r); }
+    for (let i = 0; i < 26; i++) { const x = (R() - .5) * 1800, z = (R() - .5) * 1800; if (ok(x, z)) put(R() < .7 ? 'bag' : 'case', x, z, 20); }
+    for (const s of ISLES) for (let i = 0; i < (s.k === 'main' ? 3 : 1); i++) { const a = R() * 6.28, d = s.r * .55 * R(), x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d, y = isleTop(s, x, z); if (y !== null) spots.push({ k: 'case', x, z, y }); }
+    { const Z = SEA; for (const [k, n] of [['wreck', 4], ['coral', 4], ['kelp', 3], ['city', 5], ['vents', 2], ['west', 2], ['north', 2], ['abyss', 1]]) for (let i = 0; i < n; i++) { const q = Z[k], a = R() * 6.28, d = q.r * .8 * Math.sqrt(R()), x = clamp(q.x + Math.cos(a) * d, -1000, 1000), z = clamp(q.z + Math.sin(a) * d, -1000, 1000), h = W.height(x, z); if (h < -2) spots.push({ k: 'sea', x, z, y: h, gun: k === 'wreck' && !i ? 'harpoon' : 0 }); } }
+    this.L = spots.map((s, i) => ({ ...s, i, at: -9, r: R() * 6.28, tilt: (R() - .5) * .2 })); const by = {}; for (const s of this.L) (by[s.k] ||= []).push(s); this.sets = []; const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1.12, 1.12, 1.12), p = new THREE.Vector3(); for (const k in by) { const A = by[k]; Pr.flatten(Q[k]).children.forEach(o => { const I = new THREE.InstancedMesh(o.geometry, o.material, A.length); I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.count = 0; S.add(I); this.sets.push({ I, A }); }); for (const s of A) { m.compose(p.set(s.x, s.y - .02, s.z), q.setFromEuler(e.set(s.tilt, s.r, s.tilt * .6)), one); s.m = m.clone(); } } this.t = 0;
+  }
+  full(s) { return this.clock - s.at > REFILL; }
+  /* 카메라 가까이 있는 것만 그린다 */
+  refresh() { const C = this.g.cam.position, P = this.g.player.pos; this.near = []; for (const { I, A } of this.sets) { let n = 0; for (const s of A) { if (!this.full(s)) continue; const d = Math.hypot(s.x - C.x, s.z - C.z, (s.y - C.y) * .6); if (d > 130) continue; I.setMatrixAt(n++, s.m); } I.count = n; I.instanceMatrix.needsUpdate = true; } for (const s of this.L) if (this.full(s) && Math.hypot(s.x - P.x, s.z - P.z) < 34 && Math.abs(s.y - P.y) < 14) this.near.push(s); }
+  update(dt) {
+    const g = this.g; this.clock += dt / g.sky.dayLen * (g.sky.night > .8 ? 1.7 : 1); if ((this.t -= dt) < 0) { this.t = .5; this.refresh(); } const T = G.uTime.value; for (const s of this.near || []) if (Math.random() < dt * 1.7) g.fx.add({ x: s.x + (Math.random() - .5) * .7, y: s.y + .5 + Math.random() * .5, z: s.z + (Math.random() - .5) * .7, vy: .22, s0: .035, s1: .01, life: 1.3, r: 4, g: 3.1, b: 1.2, a: .9, kind: 1, tw: 5, soft: .05 });
+    // 폭약
+    for (let i = this.bombs.length - 1; i >= 0; i--) { const b = this.bombs[i]; b.t -= dt; b.v.y -= 15 * dt; b.o.position.addScaledVector(b.v, dt); const p = b.o.position, h = g.world.height(p.x, p.z) + .08; if (p.y < h) { p.y = h; b.v.y *= -.32; b.v.x *= .6; b.v.z *= .6; } b.o.rotation.x += b.v.length() * dt * 2; if (Math.random() < dt * 30) g.fx.add({ x: p.x, y: p.y + .16, z: p.z, vy: .8, s0: .02, s1: .01, life: .4, r: 9, g: 5, b: 1, a: 1, kind: 1 }); if (b.t < 0) { g.scene.remove(b.o); this.bombs.splice(i, 1); this.boom(p, b.mine); } }
+  }
+  interact(tryc, p) { for (const s of this.near || []) if (this.full(s) && Math.abs(s.y - p.y) < 2.6) tryc(s.x, s.z, 2.3, { t: `${KINDS[s.k].n} 뒤지기`, k: 'loot', hold: .35, f: () => this.open(s), pr: -.5 }); }
+  open(s) { if (!this.full(s)) return; s.at = this.clock; this.t = 0; this.found++; const R = roll(s.k, this.own, Math.random, s.gun && !this.own.has(s.gun) ? s.gun : null); this.take(R, KINDS[s.k].n); this.g.audio.chop(s, 'wood'); this.g.qe('loot', 1); this.g.journal?.day('loot', 1); }
+  take(R, from) { const g = this.g; for (const k in R.items) g.give(k, R.items[k]); if (R.gun) this.gain(R.gun); else if (from) g.audio.chime(0); g.ui.dirty = true; }
+  gain(id) { if (this.own.has(id)) return; this.own.add(id); const g = this.g, w = WEAPONS[WI[id]], P = g.player; if (w.mag) P.mag[id] = w.mag; if (GUNS.includes(id)) P.gun = WI[id]; g.ui.weaponGet?.(w); g.audio.chime(2); g.ui.dirty = true; g.saveT = 1; if (GUNS.includes(id)) g.qe('gun', 1); }
+  guns() { return GUNS.filter(k => this.own.has(k)).map(k => WI[k]); }
+  throwBomb() { const g = this.g, P = g.player; if (!g.inv.bomb) return g.ui.hint('폭약이 없습니다'); if (P.veh || P.swim) return; g.inv.bomb--; g.ui.dirty = true; P.anim.play('Throw', { up: true, rate: 1.5 }); const d = g.cam.getWorldDirection(new THREE.Vector3()), o = P.mount ? P.mount.pos.clone().setY(P.mount.pos.y + P.mount.h + 1.4) : P.pos.clone().setY(P.pos.y + 1.6); this.lob(o, d.multiplyScalar(15).setY(d.y + 4.2), true); if (g.net.on) g.net.world({ k: 'bomb', p: [o.x, o.y, o.z].map(v => Math.round(v * 10) / 10), v: [d.x, d.y, d.z].map(v => Math.round(v * 10) / 10) }); }
+  lob(o, v, mine) { const g = this.g; this.bg ||= (() => { const k = new THREE.Group(); k.add(mesh([-.035, .035, 0].map((x, i) => tr(new THREE.CylinderGeometry(.032, .032, .26, 10), x, i === 2 ? .055 : 0, 0, Math.PI / 2)), g.mats.red)); k.add(mesh([tr(rbox(.15, .11, .03, .01), 0, .02, 0)], g.mats.dark)); return k; })(); const k = this.bg.clone(); k.position.copy(o); g.scene.add(k); g.audio.whoosh(o); this.bombs.push({ o: k, v, t: 2, mine }); }
+  boom(p, mine) { const g = this.g, fx = g.fx; g.audio.thud(p, 1.6); g.audio.crash(p, 1); g.shake(1.3, p, 60); for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, e = Math.random() * 1.4, s = 5 + Math.random() * 9; fx.add({ x: p.x, y: p.y + .4, z: p.z, vx: Math.cos(a) * Math.cos(e) * s, vy: Math.sin(e) * s, vz: Math.sin(a) * Math.cos(e) * s, s0: .7, s1: 2.8, life: .5 + Math.random() * .4, r: 7, g: 3, b: .6, a: .9, kind: i % 3 ? 1 : 2, drag: 3 }); } for (let i = 0; i < 12; i++) fx.add({ x: p.x + (Math.random() - .5) * 2, y: p.y + .6, z: p.z + (Math.random() - .5) * 2, vx: (Math.random() - .5) * 5, vy: 2 + Math.random() * 4, vz: (Math.random() - .5) * 5, s0: 1.4, s1: 6, life: 2.6, r: .22, g: .2, b: .18, a: .6, soft: 1, drag: 1.6 }); fx.dust(p.x, p.y + .3, p.z, 4, 14);
+    const near = (q, r) => clamp(1 - (Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) - r) / 8.5, 0, 1); const P = g.player; if (P.alive && !P.veh) { const k = near(P.pos, .4); if (k > 0) (P.mount || P)[P.mount ? 'damage' : 'hurt'](70 * k, null); } if (P.veh) { const k = near(P.veh.pos, 1.6); if (k > 0) P.veh.hit(260 * k, null); } if (mine) for (const d of [...g.dinos.list]) { if (d.dead || d.tamed) continue; const k = near(d.pos, d.r + d.h * .4); if (k > .02) { d.damage(320 * k, P); d.push?.(p, 9 * k * clamp(900 / d.sp.weight, .1, 1.4)); } }
+    g.veg.near(p.x, p.z, 7, (t, r) => { if (t.cliff || t.rock && t.s > 1.5) return; if (Math.hypot(t.x - p.x, t.z - p.z) < 5.5) g.harvest(t, 30, true); }); g.scare(p, 90);
+  }
+  save() { return { own: [...this.own], c: Math.round(this.clock * 1000) / 1000, f: this.found, o: this.L.filter(s => !this.full(s)).map(s => [s.i, Math.round(s.at * 1000) / 1000]) }; }
+  load(d) { if (!d) return; this.own = new Set(['axe', 'dart', ...(d.own || []).filter(k => k in WI)]); this.clock = d.c || 0; this.found = d.f || 0; for (const [i, a] of d.o || []) if (this.L[i]) this.L[i].at = a; this.t = 0; }
+}

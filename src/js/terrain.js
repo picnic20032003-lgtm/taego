@@ -130,7 +130,7 @@ export class World {
     this.mesh.onBeforeShadow = (r, o, c, sc) => { if (sc.right < 50) this.geo.instanceCount = 0; }; this.mesh.onAfterShadow = () => { this.geo.instanceCount = this.count; };
   }
   update(cam, frustum) {
-    const A = this.aN.array; let c = 0; const cp = cam.position, mm = this.mm, max = this.MAXN; const R0 = 84; const box = _b;
+    const A = this.aN.array; let c = 0; const cp = cam.position, mm = this.mm, max = this.MAXN; const R0 = 84 * (this.lod || 1); const box = _b;
     const dist2 = (x, z, s, lo, hi) => { const dx = Math.max(x - cp.x, 0, cp.x - x - s), dz = Math.max(z - cp.z, 0, cp.z - z - s), dy = Math.max(lo - cp.y, 0, cp.y - hi); return Math.sqrt(dx * dx + dy * dy + dz * dz); };
     const add = (x, z, s, l) => { if (c >= max) return; A[c * 4] = x; A[c * 4 + 1] = z; A[c * 4 + 2] = s; A[c * 4 + 3] = l >= 6 ? 1e6 : R0 * (1 << l); c++; };
     const RF = [84, 40, 17]; const fine = (x, z, s, k, lo, hi) => { const d = dist2(x, z, s, lo, hi); if (k === 2 || d > RF[k + 1]) { if (c >= max) return; A[c * 4] = x; A[c * 4 + 1] = z; A[c * 4 + 2] = s; A[c * 4 + 3] = RF[k]; c++; return; } const h = s / 2; fine(x, z, h, k + 1, lo, hi); fine(x + h, z, h, k + 1, lo, hi); fine(x, z + h, h, k + 1, lo, hi); fine(x + h, z + h, h, k + 1, lo, hi); };
