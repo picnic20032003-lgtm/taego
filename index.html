@@ -3,6 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>태고: 잃어버린 섬</title>
+<link rel="modulepreload" href="g-3621e6cdb5.js">
+<link rel="preload" as="fetch" crossorigin href="a/world.json?v=cf8d21">
+<link rel="preload" as="fetch" crossorigin href="a/world_h.bin?v=ae2abd">
+<link rel="preload" as="fetch" crossorigin href="a/world_m.bin?v=0901e1">
+<link rel="preload" as="fetch" crossorigin href="a/noise.bin?v=c3fefd">
+<link rel="preload" as="fetch" crossorigin href="a/hero.bin?v=769b54">
+<link rel="preload" as="fetch" crossorigin href="a/anim.bin?v=1cde43">
+<link rel="preload" as="fetch" crossorigin href="a/trees.bin?v=6fc80f">
 <meta name="description" content="설치 없이 링크로 바로 하는 3D 오픈월드 공룡 서바이벌. 친구와 최대 6명이 같은 섬을 탐험합니다.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="태고: 잃어버린 섬">
@@ -13,8 +21,8 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;800&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;800&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 /* 뼈색 글자 + 석탑의 청록빛 + 위험의 산호색. 화면은 게임이 주인공, HUD는 가장자리로 */
 :root{color-scheme:dark;--bone:#f3ecd8;--dim:#c3bda9;--rune:#6ff0e4;--hot:#ff5a43;--gold:#ffd35a;--ink:#0a1412;--pane:rgba(9,19,17,.86)}
@@ -50,9 +58,11 @@ body[data-s=play] #title{opacity:0;pointer-events:none;visibility:hidden;transit
 #bar{width:min(420px,80vw)}#bar i{display:block;height:3px;background:rgba(243,236,216,.2);margin-top:12px}#bar u{display:block;height:100%;width:0;background:var(--rune);transition:width .3s}
 #keys{display:flex;flex-wrap:wrap;gap:8px 26px;color:var(--dim);font-size:14px}#keys b{color:var(--bone);font-weight:600;margin-right:6px}
 #share0{position:absolute;right:24px;top:20px}claude-share{--claude-color:#f3ecd8;--claude-background:transparent}
-body[data-s=load] #menu0{display:none}body:not([data-s=load]) #bar{display:none}
+#bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% 50%;z-index:-1;transition:opacity 1.2s}body:not([data-s=load]) #bg{opacity:0}
+body[data-s=load].wait #menu0{display:none}body:not([data-s=load]) #bar{visibility:hidden}body[data-s=load]:not(.wait) #bar{opacity:.75}
 </style>
 <section id="title">
+  <img id="bg" src="a/title.webp?v=bdd2ba" alt="" fetchpriority="high">
   
   <div class="l">
     <h1>태고<small>잃어버린 섬</small></h1>
@@ -164,18 +174,10 @@ body[data-s=load] #menu0{display:none}body:not([data-s=load]) #bar{display:none}
 <div class="pn" id="dead" hidden><div class="bx"><h2>쓰러졌다</h2><p></p><button class="big" id="again">모닥불에서 깨어나기</button></div></div>
 <div id="err" hidden></div>
 
-<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
-<script type="module">
-const fail = m => { const e = document.getElementById('err'); e.hidden = false; e.textContent = m; };
-addEventListener('error', e => { if (e.message) console.error(e.message, e.filename, e.lineno); });
-if (!document.createElement('canvas').getContext('webgl2')) fail('이 브라우저는 WebGL2를 지원하지 않습니다. 최신 Chrome이나 Edge에서 열어 주세요.');
-else try {
-  const { Game } = await import('./js/game.js');
-  const g = window.game = new Game(); g.base = 'assets/'; const bar = document.querySelector('#bar u'), msg = document.getElementById('msg');
-  g.showFps = location.hash === "#fps";
-  await g.boot('assets/', document.getElementById('c'), (k, t) => { bar.style.width = k * 100 + '%'; msg.textContent = `${t} ${Math.round(k * 100)}%`; });
-  g.ui.saveLabel(); document.body.dataset.s = 'title'; document.getElementById('go').focus();
-} catch (e) { console.error(e); fail('게임을 불러오지 못했습니다: ' + (e?.message || e) + ' 새로고침해 주세요.'); }
+<script>
+/* 준비되기 전에 눌러도 기억해 두었다가 이어서 시작한다 */
+(() => { const want = b => { if (document.body.dataset.s !== 'load') return; window.__want = b.id; document.body.classList.add('wait'); }; for (const id of ['go', 'coop']) { const b = document.getElementById(id); b.addEventListener('click', () => want(b)); } try { if (localStorage.getItem('taego.save')) document.getElementById('go').textContent = '이어서 하기'; } catch { } const e = document.getElementById('err'); if (!document.createElement('canvas').getContext('webgl2')) { e.hidden = false; e.textContent = '이 브라우저는 3D 화면(WebGL2)을 지원하지 않습니다. 최신 크롬, 엣지, 사파리에서 열어 주세요.'; } })();
 </script>
+<script type="module" src="g-3621e6cdb5.js"></script>
 </body>
 </html>
