@@ -1,0 +1,8 @@
+[38;5;104m[7354eac8][0m[38;5;172m[XCUITestDriver@8180][0m Reset: failed to terminate Simulator application with id "com.apple.mobilesafari"
+[38;5;104m[7354eac8][0m[38;5;172m[XCUITestDriver@8180][0m Error: The remote debugger did not return any connected web applications after 31322ms. Make sure your web application is debuggable and could be inspected in Safari Web Inspector. You may try to change the 'webviewConnectTimeout' capability value to customize the retrieval timeout.
+    at XCUITestDriver.activateRecentWebview (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/commands/context.js:47:15)
+    at async XCUITestDriver.finalizeSessionStartup (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/driver.js:951:13)
+    at async XCUITestDriver.start (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/driver.js:804:9)
+    at async file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/driver.js:397:17
+    at async startups.acquire.timeout (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/session-claim-handler.js:74:17)
+    at async Acquisition.runTask (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/node_modules/asyncbox/build/lib/lock/lock.js:230:32)

@@ -1,0 +1,46 @@
+com.apple.CoreSimulator.SimRuntime.iOS-26-5 iPhone 17
+Traceback (most recent call last):
+  File "/Users/runner/work/taego/taego/ci/run.py", line 9, in <module>
+    D=webdriver.Remote('http://127.0.0.1:4723',options=o); D.implicitly_wait(2); n=[0]
+  File "/Users/runner/work/taego/taego/v/lib/python3.15/site-packages/appium/webdriver/webdriver.py", line 286, in __init__
+    super().__init__(
+    ~~~~~~~~~~~~~~~~^
+        command_executor=command_executor,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+        client_config=client_config,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/Users/runner/work/taego/taego/v/lib/python3.15/site-packages/selenium/webdriver/remote/webdriver.py", line 358, in __init__
+    self.start_session(capabilities)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/Users/runner/work/taego/taego/v/lib/python3.15/site-packages/appium/webdriver/webdriver.py", line 441, in start_session
+    response = self.execute(RemoteCommand.NEW_SESSION, w3c_caps)
+  File "/Users/runner/work/taego/taego/v/lib/python3.15/site-packages/appium/webdriver/webdriver.py", line 464, in execute
+    return super().execute(driver_command, params)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/work/taego/taego/v/lib/python3.15/site-packages/selenium/webdriver/remote/webdriver.py", line 569, in execute
+    self.error_handler.check_response(response)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/Users/runner/work/taego/taego/v/lib/python3.15/site-packages/appium/webdriver/errorhandler.py", line 47, in check_response
+    super().check_response({'status': error, 'value': value})
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/work/taego/taego/v/lib/python3.15/site-packages/selenium/webdriver/remote/errorhandler.py", line 234, in check_response
+    raise exception_class(message, screen, stacktrace)
+selenium.common.exceptions.WebDriverException: Message: The remote debugger did not return any connected web applications after 31322ms. Make sure your web application is debuggable and could be inspected in Safari Web Inspector. You may try to change the 'webviewConnectTimeout' capability value to customize the retrieval timeout.
+Stacktrace:
+UnknownError: The remote debugger did not return any connected web applications after 31322ms. Make sure your web application is debuggable and could be inspected in Safari Web Inspector. You may try to change the 'webviewConnectTimeout' capability value to customize the retrieval timeout.
+    at getResponseForW3CError (file:///opt/homebrew/lib/node_modules/appium/node_modules/@appium/base-driver/build/lib/protocol/errors.js:666:36)
+    at buildErrorResponse (file:///opt/homebrew/lib/node_modules/appium/node_modules/@appium/base-driver/build/lib/protocol/route-handler.js:305:12)
+    at asyncHandler (file:///opt/homebrew/lib/node_modules/appium/node_modules/@appium/base-driver/build/lib/protocol/route-handler.js:107:41)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async newSessionHandler (file:///opt/homebrew/lib/node_modules/appium/node_modules/@appium/base-driver/build/lib/protocol/route-handler.js:120:20)
+The above error is caused by
+Error: The remote debugger did not return any connected web applications after 31322ms. Make sure your web application is debuggable and could be inspected in Safari Web Inspector. You may try to change the 'webviewConnectTimeout' capability value to customize the retrieval timeout.
+    at XCUITestDriver.activateRecentWebview (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/commands/context.js:47:15)
+    at async XCUITestDriver.finalizeSessionStartup (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/driver.js:951:13)
+    at async XCUITestDriver.start (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/driver.js:804:9)
+    at async file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/driver.js:397:17
+    at async startups.acquire.timeout (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/session-claim-handler.js:74:17)
+    at async Acquisition.runTask (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/node_modules/asyncbox/build/lib/lock/lock.js:230:32)
