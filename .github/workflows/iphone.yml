@@ -4,7 +4,8 @@ permissions: { contents: write }
 concurrency: { group: iphone, cancel-in-progress: true }
 jobs:
   sim:
-    runs-on: macos-26
+    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-15] } }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -20,4 +21,4 @@ jobs:
       - name: save
         if: always()
         run: |
-          cp -r out /tmp/out; cd /tmp/out; git init -q -b iphone-out; git config user.name ci; git config user.email ci@users.noreply.github.com; git add -A; git commit -qm "$GITHUB_SHA"; git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" iphone-out
+          cp -r out /tmp/out; cd /tmp/out; git init -q -b out-${{ matrix.os }}; git config user.name ci; git config user.email ci@users.noreply.github.com; git add -A; git commit -qm "$GITHUB_SHA"; git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" out-${{ matrix.os }}
