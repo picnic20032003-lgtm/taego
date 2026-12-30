@@ -80,7 +80,7 @@ export function addFur(D, asset, mat) {
 }
 
 /* 자세가 바뀐 프레임에만 뼈 행렬을 다시 계산한다(공룡 300마리 × 뼈 30개) */
-const UMW = THREE.Object3D.prototype.updateMatrixWorld, rest = (root, skel) => { root.updateMatrixWorld = function (f) { if (f || skel.dirty && this.visible) UMW.call(this, f); }; };
+const UMW = THREE.Object3D.prototype.updateMatrixWorld, rest = (root, skel) => { root.updateMatrixWorld = function (f) { if (f) return UMW.call(this, true); if (!skel.dirty || !this.visible) return; const e = this.matrixWorld.elements, p = this.position; /* 움직임 계산이 끝날 때 이미 맞춰 두었으면 건너뛴다 */ if (e[12] !== p.x || e[13] !== p.y || e[14] !== p.z) UMW.call(this, true); }; };
 export function buildDino(asset, mat, lod) {
   const bones = [], byName = {};
   for (const b of asset.meta.bones) {

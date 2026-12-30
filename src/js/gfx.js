@@ -155,7 +155,7 @@ const FSV = 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0
 class FS {
   constructor(frag, uniforms, opts = {}) {
     this.mat = new THREE.ShaderMaterial({ vertexShader: FSV, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, ...opts });
-    this.scene = new THREE.Scene(); this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.scene = new THREE.Scene(); this.scene.matrixAutoUpdate = false; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 2, 0, 0, 2]), 2));
     const m = new THREE.Mesh(g, this.mat); m.frustumCulled = false; this.scene.add(m); this.u = this.mat.uniforms;
   }
@@ -190,7 +190,7 @@ export class Pipeline {
     r.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.q = QUALITY.high; this.dyn = 1; this.fx = { uExpo: { value: 1 }, uHurt: { value: 0 }, uSat: { value: 1.04 }, uUnderF: { value: 0 }, uFlash: { value: 0 }, uFocus: { value: 0 }, uPoison: { value: 0 } };
     this.dep = { tDepth: { value: null }, uInvProj: { value: new THREE.Matrix4() }, uInvView: { value: new THREE.Matrix4() }, uNF: { value: new THREE.Vector2(.1, 100) }, uProj: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2() } };
-    this.waterScene = new THREE.Scene(); this.fxScene = new THREE.Scene();
+    this.waterScene = new THREE.Scene(); this.fxScene = new THREE.Scene(); this.waterScene.matrixAutoUpdate = this.fxScene.matrixAutoUpdate = false;
     const D = this.dep;
     this.ao = new FS(`varying vec2 vUv;${DEPTH_FN} uniform vec2 uRes; uniform mat4 uProj; uniform vec3 uSunV; uniform float uCS;
       float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
