@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from './util.js';
 import { pack, pos3, uv2, tex } from './pack.js';
-import { G, patch, depthMat, GLSL_COMMON } from './gfx.js';
+import { G, patch, depthMat, GLSL_COMMON, PHONE } from './gfx.js';
 import { HALF } from './terrain.js';
 import { SEA, ISLES, isleTop } from './places.js';
 
@@ -37,15 +37,16 @@ export function barkMaterial(map, normalMap, color = 0xffffff) {
 }
 const fadeDepth = (map, leaf, u) => depthMat({ key: leaf ? 'tl' : 'tb', uniforms: u, vHead: FADE_V + 'attribute float aAO;', vMain: 'vAO=aAO;', vWorld: treeWorld(leaf) }, map, leaf ? .4 : 0);
 
+const a2c = (m, v) => { if (m.alphaToCoverage !== v) { m.alphaToCoverage = v; m.needsUpdate = true; } };
 export class Layer {   // 동적 인스턴스 묶음
   constructor(parts, cap, scene, cast = true, smode = 3) {
     this.cap = cap; this.n = 0; this.arr = new Float32Array(cap * 16); this.attr = new THREE.InstancedBufferAttribute(this.arr, 16); this.attr.setUsage(THREE.DynamicDrawUsage);
-    this.meshes = parts.map(([g, m, d]) => { const k = new THREE.InstancedMesh(g, m, 1); k.instanceMatrix = this.attr; k.count = 0; k.frustumCulled = false; k.castShadow = cast; k.receiveShadow = true; if (d) k.customDepthMaterial = d; if (smode !== 3) { k.onBeforeShadow = (r, o, c, sc) => { if (!((sc.right < 50 ? 1 : 2) & smode)) k.count = 0; }; k.onAfterShadow = () => { k.count = this.n; }; } scene.add(k); return k; });
+    this.meshes = parts.map(([g, m, d]) => { const k = new THREE.InstancedMesh(g, m, 1); k.instanceMatrix = this.attr; k.count = 0; k.visible = false; k.matrixAutoUpdate = false; k.frustumCulled = false; k.castShadow = cast; k.receiveShadow = true; if (d) k.customDepthMaterial = d; if (smode !== 3) { k.onBeforeShadow = (r, o, c, sc) => { if (!((sc.right < 50 ? 1 : 2) & smode)) k.count = 0; }; k.onAfterShadow = () => { k.count = this.n; }; } scene.add(k); return k; });
   }
   setGeo(gs) { gs.forEach((g, i) => { this.meshes[i].geometry = g; }); }
   begin() { this.n = 0; }
   put(x, y, z, r, s, sy = s, tx = 0, tz = 0) { if (this.n >= this.cap) return; const a = this.arr, o = this.n++ * 16, c = Math.cos(r), n = Math.sin(r); a[o] = c * s; a[o + 1] = tx * s; a[o + 2] = -n * s; a[o + 3] = 0; a[o + 4] = -tx * sy * c; a[o + 5] = sy; a[o + 6] = -tz * sy; a[o + 7] = 0; a[o + 8] = n * s; a[o + 9] = tz * s; a[o + 10] = c * s; a[o + 11] = 0; a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1; }
-  end() { for (const m of this.meshes) m.count = this.n; this.attr.clearUpdateRanges(); this.attr.addUpdateRange(0, this.n * 16); this.attr.needsUpdate = true; }
+  end() { for (const m of this.meshes) { m.count = this.n; m.visible = this.n > 0; } if (!this.n) return; this.attr.clearUpdateRanges(); this.attr.addUpdateRange(0, this.n * 16); this.attr.needsUpdate = true; }
 }
 const geo = (P, N, U, I, AO) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aAO', new THREE.Float32BufferAttribute(AO || new Array(P.length / 3).fill(1), 1)); g.setIndex(I); return g; };
 /* 휘어지는 잎 줄기 묶음 */
@@ -99,7 +100,7 @@ export class Vegetation {
     for (const t of this.types) {
       const [bc, bn] = barks[t.bark]; t.bush = t.name.startsWith('bush'); t.layers = [0, 1].map(l => {
         const bm = barkMaterial(bc, bn, t.name === 'palm' ? 0xb8a88c : 0xd8d2c8), lm = leafMaterial(this.leafTex[t.leaf], { color: tint[t.name], trans: t.leaf === 'pine' ? .3 : .6 });
-        const L = new Layer([[t.geos[l][0], bm, fadeDepth(null, false, bm.userData.u)], [t.geos[l][1], lm, fadeDepth(this.leafTex[t.leaf], true, lm.userData.u)]], l ? 500 : 130, scene, true, l ? 2 : 3); L.mats = [bm, lm]; return L;
+        const L = new Layer([[t.geos[l][0], bm, fadeDepth(null, false, bm.userData.u)], [t.geos[l][1], lm, fadeDepth(this.leafTex[t.leaf], true, lm.userData.u)]], l ? 500 : PHONE ? 1 : 130, scene, true, l && !PHONE ? 2 : 3); L.mats = [bm, lm]; return L;
       });
     }
     await step(); this.place(); await step(); this.bakeCanopy(); this.bakeImpostors(); await step(); this.initUnder(); this.initGrass(); this.setQuality(pipe.q); return this;
@@ -110,10 +111,10 @@ export class Vegetation {
     const R = await pack('rocks.hd.bin'); for (let i = 0; i < this.rockG.length; i++) { const q = R.m[this.rockG[i].name + '0']; if (!q) continue; const g = rd(q); this.rockG[i].g[0] = g; this.RL[i][0].setGeo([g]); await wait(); }
   }
   setQuality(q) {
-    this.q = q; for (const t of this.types) t.layers.forEach((L, l) => { L.mats.forEach(m => { m.alphaToCoverage = q.msaa > 0 && !!m.alphaTest; m.needsUpdate = true; const f = m.userData.u.uFade.value; const end = t.bush ? q.tree1 * 1.05 : q.tree1; if (l === 0) f.set(q.tree0 - 4, q.tree0, f.z, 1), f.w = 1; else f.set(end - 7, end, f.z, 1); }); });
+    this.q = q; for (const t of this.types) t.layers.forEach((L, l) => { L.mats.forEach(m => { a2c(m, q.msaa > 0 && !!m.alphaTest); const f = m.userData.u.uFade.value; const end = t.bush ? q.tree1 * 1.05 : q.tree1; if (l === 0) f.set(q.tree0 - 4, q.tree0, f.z, 1), f.w = 1; else f.set(end - 5, end, f.z, 1); }); });
     // LOD1은 양쪽 페이드 → 시작은 겹쳐 그림
-    if (this.impMat) { this.impMat.uniforms_.uFade.value.set(q.tree1 - 7, q.tree1, 0, 0); this.impMat.alphaToCoverage = q.msaa > 0; this.impMat.needsUpdate = true; }
-    for (const m of this.underMats || []) { m.alphaToCoverage = q.msaa > 0; m.needsUpdate = true; } this.lastX = 1e9;
+    if (this.impMat) { this.impMat.uniforms_.uFade.value.set(q.tree1 - 13, q.tree1 - 7, 0, 0); a2c(this.impMat, q.msaa > 0); }
+    for (const m of this.underMats || []) a2c(m, q.msaa > 0); this.lastX = 1e9;
   }
   place() {
     const W = this.world, C = 32, cs = 64; this.C = C; this.cs = cs; this.cells = Array.from({ length: C * C }, () => []); this.rocks = Array.from({ length: C * C }, () => []); const R = rnd(4242), I = this.tIdx, nn = new THREE.Vector3(); this.trees = [];
@@ -178,7 +179,7 @@ export class Vegetation {
   }
   initGrass() {
     const T = this.tile = 12; const mk = (n, seg, wMul, seed) => { const R = rnd(seed); const g = new THREE.InstancedBufferGeometry(); const P = [], I = [], N = []; for (let i = 0; i <= seg; i++) { const t = i / seg; const w = (1 - t * t * .92) * wMul; if (i < seg) { P.push(-w, t, 0, w, t, 0); N.push(0, 1, 0, 0, 1, 0); } else { P.push(0, 1, 0); N.push(0, 1, 0); } } for (let i = 0; i < seg - 1; i++) { const a = i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } const a = (seg - 1) * 2; I.push(a, a + 1, a + 2); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(I); const B = new Float32Array(n * 4); let cx = 0, cz = 0, cr = 0; for (let i = 0; i < n; i++) { if (i % 9 === 0) { cx = R() * T; cz = R() * T; cr = R(); } const sp = i % 9 < 6 ? .26 : 1.1; B.set([(cx + (R() - .5) * sp + T) % T, (cz + (R() - .5) * sp + T) % T, R() * 6.283, cr * .6 + R() * .4], i * 4); } g.setAttribute('aB', new THREE.InstancedBufferAttribute(B, 4)); g.instanceCount = n; g.userData = { n }; return g; };
-    this.gG = [mk(11500, 4, .92, 1), mk(6400, 3, 1.25, 2), mk(2900, 2, 2.1, 3), mk(1050, 1, 3.9, 4)];
+    this.gG = PHONE ? [mk(10500, 2, 1.35, 1), mk(5600, 1, 2.2, 2), mk(2500, 1, 3.1, 3), mk(1000, 1, 4.6, 4)] : [mk(11500, 4, .92, 1), mk(6400, 3, 1.25, 2), mk(2900, 2, 2.1, 3), mk(1050, 1, 3.9, 4)];
     const u = this.gU = { uGR: { value: new THREE.Vector2(62, 78) }, uAvg: { value: new THREE.Color(.10, .16, .035) } };
     this.gMat = patch(new THREE.MeshStandardMaterial({ roughness: .68, side: THREE.DoubleSide, envMapIntensity: .35 }), { key: 'grass', uniforms: u, vHead: 'attribute vec4 aB; uniform vec2 uGR; uniform vec4 uPush[6]; varying float vT; varying vec3 vGc; varying float vTr;',
       vMain: `vec2 wo=modelMatrix[3].xz+aB.xy; float H=hAt(wo); vec4 nt=textureLod(uNormalT,(wo+1024.5)/2048.,0.); vec2 nx=nt.xy*2.-1.; float ny=sqrt(max(1.-dot(nx,nx),.02)); vec4 ct=textureLod(uCtrl,(wo+1025.)/2050.,0.); float n1=textureLod(uNoise,wo/210.,0.).r,n2=textureLod(uNoise,wo/31.,0.).r,n3=textureLod(uNoise,wo/940.+.37,0.).r,n5=textureLod(uNoise,wo/13.,0.).r; float cn=textureLod(uCanopy,wuv(wo),0.).r;
@@ -198,16 +199,18 @@ export class Vegetation {
     G.uPush.value.forEach(v => v.set(0, 0, .01, -999)); u.uPush = G.uPush; this.gTiles = []; this.gGroup = new THREE.Group(); this.scene.add(this.gGroup);
     for (let i = 0; i < 230; i++) { const m = new THREE.Mesh(this.gG[0], this.gMat); m.frustumCulled = false; m.receiveShadow = true; m.visible = false; m.matrixAutoUpdate = false; this.gGroup.add(m); this.gTiles.push(m); }
   }
+  /* 이 칸에 풀이 날 수 있나(높이·비탈·바위·길) — 한 번 재면 기억한다 */
+  grassy(ci, cj) { const k = (cj + 128) * 256 + ci + 128, M = this.gM ||= new Uint8Array(65536); if (M[k]) return M[k] > 1; const W = this.world, T = this.tile, n = _gn; let ok = false; for (let j = 0; j < 5 && !ok; j++) for (let i = 0; i < 5; i++) { const x = (ci + i / 4) * T, z = (cj + j / 4) * T, h = W.height(x, z); if (h < 1.6 || h > 176) continue; W.normal(x, z, n, 1); if (1 - n.y > .27 || W.ctrlAt(x, z, 1) > .62 || W.ctrlAt(x, z, 2) > .66) continue; ok = true; break; } M[k] = ok ? 2 : 1; return ok; }
   updateGrass(cam, fr) {
     const T = this.tile, q = this.q.grass; const R = 34 + 44 * Math.min(1.2, q); this.gU.uGR.value.set(R * .74, R); const cx = Math.floor(cam.position.x / T), cz = Math.floor(cam.position.z / T), n = Math.ceil(R / T); let k = 0; const W = this.world;
-    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const x = (cx + i) * T, z = (cz + j) * T; if (Math.abs(x) > 1000 || Math.abs(z) > 1000) continue; const dx = Math.max(x - cam.position.x, 0, cam.position.x - x - T), dz = Math.max(z - cam.position.z, 0, cam.position.z - z - T); const h = W.height(x + T / 2, z + T / 2); const d = Math.hypot(dx, dz, Math.max(0, Math.abs(cam.position.y - h) - 8)); if (d > R || h < .5 || h > 175) continue; _s.center.set(x + T / 2, h, z + T / 2); _s.radius = T * .8 + 3; if (!fr.intersectsSphere(_s)) continue; if (k >= this.gTiles.length) break;
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const x = (cx + i) * T, z = (cz + j) * T; if (Math.abs(x) > 1000 || Math.abs(z) > 1000) continue; const dx = Math.max(x - cam.position.x, 0, cam.position.x - x - T), dz = Math.max(z - cam.position.z, 0, cam.position.z - z - T); const h = W.height(x + T / 2, z + T / 2); const d = Math.hypot(dx, dz, Math.max(0, Math.abs(cam.position.y - h) - 8)); if (d > R || h > 200 || !this.grassy(cx + i, cz + j)) continue; _s.center.set(x + T / 2, h, z + T / 2); _s.radius = T * .8 + 3; if (!fr.intersectsSphere(_s)) continue; if (k >= this.gTiles.length) break;
       const m = this.gTiles[k++]; m.geometry = this.gG[d < 9 ? 0 : d < 22 ? 1 : d < 44 ? 2 : 3]; m.matrix.makeTranslation(x, 0, z); m.matrixWorld.copy(m.matrix); m.visible = true; }
     for (const g of this.gG) g.instanceCount = Math.round(g.userData.n * Math.min(1, .25 + q * .62)); for (; k < this.gTiles.length; k++) this.gTiles[k].visible = false;
   }
   update(cam, fr) {
     this.updateGrass(cam, fr); const p = cam.position; cam.getWorldDirection(_d); if (Math.hypot(p.x - this.lastX, p.y - this.lastY, p.z - this.lastZ) < 1.2 && _d.dot(this.lastD) > .9985) return; this.lastX = p.x; this.lastY = p.y; this.lastZ = p.z; (this.lastD ||= new THREE.Vector3()).copy(_d);
     const q = this.q, cs = this.cs, C = this.C; for (const t of this.types) t.layers.forEach(l => l.begin()); this.RL.forEach(r => r.forEach(l => l.begin()));
-    const D1 = q.tree1 * 1.06, D0 = q.tree0; const RR = Math.max(D1, 230); const i0 = Math.max(0, (p.x - RR + HALF) / cs | 0), i1 = Math.min(C - 1, (p.x + RR + HALF) / cs | 0), j0 = Math.max(0, (p.z - RR + HALF) / cs | 0), j1 = Math.min(C - 1, (p.z + RR + HALF) / cs | 0);
+    const D1 = q.tree1 * 1.06, D0 = PHONE ? -1 : q.tree0; const RR = Math.max(D1, 230); const i0 = Math.max(0, (p.x - RR + HALF) / cs | 0), i1 = Math.min(C - 1, (p.x + RR + HALF) / cs | 0), j0 = Math.max(0, (p.z - RR + HALF) / cs | 0), j1 = Math.min(C - 1, (p.z + RR + HALF) / cs | 0);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const c = this.cells[j * C + i]; for (const t of c) { if (!t.alive) continue; const d = Math.hypot(t.x - p.x, t.y - p.y, t.z - p.z); if (d > D1) continue; const T = this.types[t.type]; if (d > 46) { _s.center.set(t.x, t.y + T.h * .5 * t.s, t.z); _s.radius = T.h * .75 * t.s; if (!fr.intersectsSphere(_s)) continue; } if (d < D0) T.layers[0].put(t.x, t.y, t.z, t.r, t.s, t.s, t.tx, t.tz); if (d > D0 - 4) T.layers[1].put(t.x, t.y, t.z, t.r, t.s, t.s, t.tx, t.tz); }
       for (const t of this.rocks[j * C + i]) { if (!t.alive || t.cliff) continue; const d = Math.hypot(t.x - p.x, t.y - p.y, t.z - p.z); if (d > 40 + t.s * 120 * q.veg) continue; if (d > 40) { _s.center.set(t.x, t.y, t.z); _s.radius = t.s * 1.5; if (!fr.intersectsSphere(_s)) continue; } this.RL[t.v][d < 9 + t.s * 7 * q.veg ? 0 : d < 30 + t.s * 26 * q.veg ? 1 : 2].put(t.x, t.y, t.z, t.r, t.s); }
@@ -220,4 +223,4 @@ export class Vegetation {
   kill(t) { t.alive = false; if (t.ii !== undefined) { this.impP.array[t.ii * 4 + 3] = 0; this.impP.needsUpdate = true; } this.lastX = 1e9; }
   revive(t) { t.alive = true; t.hp = 100; if (t.ii !== undefined) { this.impP.array[t.ii * 4 + 3] = t.s; this.impP.needsUpdate = true; } this.lastX = 1e9; }
 }
-const _s = new THREE.Sphere(), _d = new THREE.Vector3();
+const _s = new THREE.Sphere(), _d = new THREE.Vector3(), _gn = new THREE.Vector3();

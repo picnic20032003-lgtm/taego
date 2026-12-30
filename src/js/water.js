@@ -1,6 +1,6 @@
 // 물: 바다/강/호수(굴절·흡수·화면공간 반사·해안 거품), 폭포
 import * as THREE from 'three';
-import { G, GLSL_COMMON } from './gfx.js';
+import { G, GLSL_COMMON, PHONE } from './gfx.js';
 const DEP = `uniform highp sampler2D tDepth; uniform sampler2D tScene; uniform mat4 uInvProj,uInvView,uProj,uView; uniform vec2 uNF,uRes;
 float linZ(float d){return 2.*uNF.x*uNF.y/(uNF.y+uNF.x-(d*2.-1.)*(uNF.y-uNF.x));}`;
 const WAVE = `
@@ -43,7 +43,7 @@ export class Water {
        gl_FragColor=vec4(min(c,vec3(60.)),edge);}`;
     this.mk = (level, wk) => new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: { ...U, uLevel: { value: level }, uWaveK: { value: wk } }, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
     // 방사형 격자
-    const P = [], I = [], RN = 130, SN = 160; P.push(0, 0, 0); for (let r = 1; r <= RN; r++) { const R = .8 * r + Math.pow(r / RN, 5.5) * 7000; for (let s = 0; s < SN; s++) { const a = s / SN * 6.28318; P.push(Math.cos(a) * R, 0, Math.sin(a) * R); } }
+    const P = [], I = [], RN = PHONE ? 76 : 130, SN = PHONE ? 88 : 160; P.push(0, 0, 0); for (let r = 1; r <= RN; r++) { const R = (PHONE ? 1.35 : .8) * r + Math.pow(r / RN, 5.5) * 7000; for (let s = 0; s < SN; s++) { const a = s / SN * 6.28318; P.push(Math.cos(a) * R, 0, Math.sin(a) * R); } }
     for (let s = 0; s < SN; s++) I.push(0, 1 + (s + 1) % SN, 1 + s); for (let r = 0; r < RN - 1; r++) for (let s = 0; s < SN; s++) { const a = 1 + r * SN + s, b = 1 + r * SN + (s + 1) % SN; I.push(a, b, a + SN, b, b + SN, a + SN); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
     this.sea = new THREE.Mesh(g, this.mk(0, 1)); this.sea.frustumCulled = false; this.sea.renderOrder = 1; pipe.waterScene.add(this.sea);

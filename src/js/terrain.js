@@ -1,6 +1,6 @@
 // 지형: 1m 해상도 높이맵, 쿼드트리 LOD(모핑), 6레이어 스플랫 + 삼면투영 절벽
 import * as THREE from 'three';
-import { G, patch, depthMat } from './gfx.js';
+import { G, patch, depthMat, PHONE } from './gfx.js';
 import { bin, get, image } from './pack.js';
 import { Decks } from './places.js';
 
@@ -29,6 +29,8 @@ function job() {
   };
 }
 const runJob = msg => new Promise((ok, no) => { let w; const src = '(' + job + ')()'; try { w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); w.onmessage = e => { ok(e.data); w.terminate(); }; w.onerror = e => no(new Error(e.message || '지형 계산 실패')); w.postMessage(msg, [msg.h, msg.m, msg.nz]); } catch (e) { no(e); } });
+const P_ = (a, b) => PHONE ? a : b;
+const TR = PHONE ? 20 : 32; // 땅 한 조각의 칸 수
 export class World {
   async load(r, onp = () => {}, an = 8) {
     this.r = r; const info = this.info = JSON.parse(new TextDecoder().decode(await get('world.json', 'high'))); const n = this.n0 = info.n; const lays = LAYERS.map((l, i) => Promise.all([image(`t/${l}_c.webp`), image(`t/${l}_n.webp`)]).then(q => [i, q]));
@@ -56,13 +58,13 @@ export class World {
   buildLOD() {
     const LV = 7; this.mm = [this.mm0];
     for (let l = 1; l < LV; l++) { const p = this.mm[l - 1], q = p.s / 2, a = new Float32Array(q * q), b = new Float32Array(q * q); for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) { const k = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => (j * 2 + y) * p.s + i * 2 + x); a[j * q + i] = Math.min(...k.map(v => p.lo[v])); b[j * q + i] = Math.max(...k.map(v => p.hi[v])); } this.mm.push({ s: q, lo: a, hi: b }); }
-    const R = 32, g = new THREE.BufferGeometry(), P = [], I = []; for (let j = 0; j <= R; j++) for (let i = 0; i <= R; i++) P.push(i / R, 0, j / R); for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) { const a = j * (R + 1) + i; if ((i + j) & 1) I.push(a, a + R + 1, a + 1, a + 1, a + R + 1, a + R + 2); else I.push(a, a + R + 2, a + 1, a, a + R + 1, a + R + 2); }
+    const R = TR, g = new THREE.BufferGeometry(), P = [], I = []; for (let j = 0; j <= R; j++) for (let i = 0; i <= R; i++) P.push(i / R, 0, j / R); for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) { const a = j * (R + 1) + i; if ((i + j) & 1) I.push(a, a + R + 1, a + 1, a + 1, a + R + 1, a + R + 2); else I.push(a, a + R + 2, a + 1, a, a + R + 1, a + R + 2); }
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(I);
     this.MAXN = 1500; this.aN = new THREE.InstancedBufferAttribute(new Float32Array(this.MAXN * 4), 4); this.aN.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aNode', this.aN);
     const ig = new THREE.InstancedBufferGeometry(); ig.index = g.index; ig.setAttribute('position', g.attributes.position); ig.setAttribute('normal', g.attributes.normal); ig.setAttribute('aNode', this.aN); ig.instanceCount = 0; this.geo = ig;
     const vHead = 'attribute vec4 aNode; varying float vMorph; uniform mediump sampler2DArray tNrm; uniform float uTS;\n';
     const vMain = `float rg=aNode.w; vec2 gp=position.xz; vec2 wq=aNode.xy+gp*aNode.z; float h0_=hAt(wq); float dd_=distance(uCam,vec3(wq.x,h0_,wq.y)); float mk=clamp((dd_-rg*.72)/(rg*.26),0.,1.);
-      vec2 fr=fract(gp*16.)*2./32.; gp-=fr*mk; wq=aNode.xy+gp*aNode.z; transformed=vec3(wq.x,hAt(wq),wq.y);
+      vec2 fr=fract(gp*${(TR / 2).toFixed(1)})*2./${TR.toFixed(1)}; gp-=fr*mk; wq=aNode.xy+gp*aNode.z; transformed=vec3(wq.x,hAt(wq),wq.y);
       float dk_=smoothstep(78.,30.,dd_); if(dk_>0.){ vec4 nq=textureLod(uNormalT,(wq+1024.5)/2048.,0.); vec3 dn=vec3(nq.x*2.-1.,0.,nq.y*2.-1.); dn.y=sqrt(max(1.-dot(dn.xz,dn.xz),.02)); float sl_=1.-dn.y; float rk_=smoothstep(.17,.36,sl_); vec4 cq=textureLod(uCtrl,(wq+1025.)/2050.,0.); float lm_=clamp(log2(max(dd_,1.)*.16*uTS),0.,5.);
         if(rk_>.01){ vec3 bw=pow(abs(dn),vec3(4.)); bw/=bw.x+bw.y+bw.z; vec3 q=transformed*.16; float rl=cq.g>.45?5.:2.; float hh=textureLod(tNrm,vec3(q.zy,rl),lm_+1.5).b*bw.x+textureLod(tNrm,vec3(q.xz,rl),lm_+1.5).b*bw.y+textureLod(tNrm,vec3(q.xy,rl),lm_+1.5).b*bw.z; float bg=textureLod(uNoise,(q.xz+q.y*.7)*.23,1.).r; transformed+=dn*((hh-.62)*.60+(bg-.5)*.6)*rk_*dk_; }
         else { float hh=textureLod(tNrm,vec3(wq*.34,1.),lm_+1.).b; transformed.y+=(hh-.5)*.07*dk_*smoothstep(.2,.6,cq.r)*(1.-smoothstep(.2,.5,cq.b)); } }`;
@@ -70,7 +72,7 @@ export class World {
     this.mat = patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
       key: 'terrain', far: true, uniforms: U, vHead, vMain,
       fHead: `uniform mediump sampler2DArray tAlb,tNrm; uniform float uTS; float gR=.9; vec3 gN; vec3 tri(sampler2DArray t,vec3 q,vec3 b,float l,float o){return textureLod(t,vec3(q.zy,l),o).rgb*b.x+textureLod(t,vec3(q.xz,l),o).rgb*b.y+textureLod(t,vec3(q.xy,l),o).rgb*b.z;}
-        vec4 smp(sampler2DArray t,vec2 u,vec2 dx,vec2 dy,float l){return textureGrad(t,vec3(u,l),dx,dy);}
+        vec4 smp(sampler2DArray t,vec2 u,vec2 dx,vec2 dy,float l){return textureGrad(t,vec3(u,l),dx,dy);} vec4 sml(sampler2DArray t,vec2 u,float o,float l){return textureLod(t,vec3(u,l),o);}
         vec2 ov(vec2 b,vec2 d){return b+d;}`,
       fMap: `
         vec2 xz=vWP.xz; vec4 nt=texture2D(uNormalT,(xz+1024.5)/2048.); vec3 N0; N0.xz=nt.xy*2.-1.; N0.y=sqrt(max(1.-dot(N0.xz,N0.xz),.02)); N0=normalize(N0);
@@ -93,20 +95,20 @@ export class World {
         for(int i=0;i<10;i++)if(i!=4)w[i]*=1.-w[4];
         vec3 alb=vec3(0.),nd=vec3(0.);float tw=0.;
         vec2 ux=dFdx(xz),uy=dFdy(xz); float far=smoothstep(18.,75.,dist);
-        for(int i=0;i<10;i++){ float wi=w[i]; if(wi<.012)continue; float L=float(i); float sc=i==0?.30:i==1?.34:i==2?.16:i==3?.26:i==4?.10:i==5?.19:i==6?.21:i==7?.30:i==8?.05:.27;
+        for(int i=0;i<10;i++){ float wi=w[i]; if(wi<${PHONE ? '.08' : '.012'})continue; float L=float(i); float sc=i==0?.30:i==1?.34:i==2?.16:i==3?.26:i==4?.10:i==5?.19:i==6?.21:i==7?.30:i==8?.05:.27;
           vec4 a,n; 
-          if((i==2||i==5||i==6)&&sl>.10){ vec3 bw=pow(abs(N0),vec3(5.));bw/=bw.x+bw.y+bw.z; vec3 q=vWP*sc; vec3 qx=dFdx(q),qy=dFdy(q); a=vec4(0.);n=vec4(0.); vec3 nn=vec3(0.);
-            if(bw.x>.02){a+=smp(tAlb,q.zy,qx.zy,qy.zy,L)*bw.x;vec4 t=smp(tNrm,q.zy,qx.zy,qy.zy,L);n.b+=t.b*bw.x;nn+=vec3(0.,t.y*2.-1.,t.x*2.-1.)*bw.x;}
-            if(bw.y>.02){a+=smp(tAlb,q.xz,qx.xz,qy.xz,L)*bw.y;vec4 t=smp(tNrm,q.xz,qx.xz,qy.xz,L);n.b+=t.b*bw.y;nn+=vec3(t.x*2.-1.,0.,t.y*2.-1.)*bw.y;}
-            if(bw.z>.02){a+=smp(tAlb,q.xy,qx.xy,qy.xy,L)*bw.z;vec4 t=smp(tNrm,q.xy,qx.xy,qy.xy,L);n.b+=t.b*bw.z;nn+=vec3(t.x*2.-1.,t.y*2.-1.,0.)*bw.z;}
+          if((i==2||i==5||i==6)&&sl>.10){ vec3 bw=pow(abs(N0),vec3(5.));bw/=bw.x+bw.y+bw.z; vec3 q=vWP*sc; vec3 qx=dFdx(q),qy=dFdy(q); ${P_('float lt=max(log2(max(length(qx),length(qy))*1024.*uTS+1e-6),0.);','')} a=vec4(0.);n=vec4(0.); vec3 nn=vec3(0.);
+            if(bw.x>.02){a+=smp(tAlb,q.zy,qx.zy,qy.zy,L)*bw.x;vec4 t=${P_('sml(tNrm,q.zy,lt,L)','smp(tNrm,q.zy,qx.zy,qy.zy,L)')};n.b+=t.b*bw.x;nn+=vec3(0.,t.y*2.-1.,t.x*2.-1.)*bw.x;}
+            if(bw.y>.02){a+=smp(tAlb,q.xz,qx.xz,qy.xz,L)*bw.y;vec4 t=${P_('sml(tNrm,q.xz,lt,L)','smp(tNrm,q.xz,qx.xz,qy.xz,L)')};n.b+=t.b*bw.y;nn+=vec3(t.x*2.-1.,0.,t.y*2.-1.)*bw.y;}
+            if(bw.z>.02){a+=smp(tAlb,q.xy,qx.xy,qy.xy,L)*bw.z;vec4 t=${P_('sml(tNrm,q.xy,lt,L)','smp(tNrm,q.xy,qx.xy,qy.xy,L)')};n.b+=t.b*bw.z;nn+=vec3(t.x*2.-1.,t.y*2.-1.,0.)*bw.z;}
             vec3 q3=vWP*.034; float lo=log2(max(length(qx),length(qy))*1024.*uTS/sc*.034+1e-4); vec3 mc=tri(tAlb,q3,bw,8.,max(lo,0.)); float ml=dot(mc,vec3(.3,.59,.11)); vec3 q4=vWP*sc*.19; vec3 a2=tri(tAlb,q4,bw,L,max(log2(max(length(qx),length(qy))*1024.*uTS*.19+1e-4),0.)); float al2=dot(a2,vec3(.3,.59,.11));
             if(i==5){ a.rgb*=.55+al2*14.; float rust=smoothstep(.5,.75,n2*.5+n1*.5); a.rgb=mix(a.rgb,a.rgb*vec3(1.9,1.05,.72),rust*.55); }
             else { a.rgb=mix(a.rgb,a.rgb*(.35+al2*(i==2?2.7:7.5)),.75); a.rgb*=mix(1.,.42+ml*4.2,.62); if(i==2)a.rgb=mix(a.rgb,mc*1.25,.16+.30*far); }
             float band=texture2D(uNoise,vec2(H*.021+n1*.12,n3*.5)).r; a.rgb*=.78+band*.44; float stk=texture2D(uNoise,vec2(dot(xz,vec2(N0.z,-N0.x))*.035,H*.004)).r; a.rgb*=mix(1.,.80+stk*.40,smoothstep(.3,.55,sl));
             if(dist<26.){ vec3 q5=q*4.7; vec3 dt=texture(tNrm,vec3(q5.zy,L)).xyz*bw.x+texture(tNrm,vec3(q5.xy,L)).xyz*bw.z+texture(tNrm,vec3(q5.xz,L)).xyz*bw.y; float fk=smoothstep(26.,6.,dist); nn+=vec3((dt.x*2.-1.)*.55,0.,(dt.y*2.-1.)*.55)*fk; a.rgb*=mix(1.,.72+dt.z*.5,fk); }
             float h=n.b; wi*=.35+h*1.3; alb+=a.rgb*wi; nd+=nn*wi; tw+=wi; continue; }
-          vec2 q=xz*sc; a=smp(tAlb,q,ux*sc,uy*sc,L); n=smp(tNrm,q,ux*sc,uy*sc,L);
-          vec2 r=mat2(.8,.6,-.6,.8)*xz*sc*.27; vec3 a2=smp(tAlb,r,ux*sc*.27,uy*sc*.27,L).rgb; a.rgb=mix(a.rgb,a2,.34+.34*far);
+          vec2 q=xz*sc; ${P_('float lo0=max(log2(max(length(ux),length(uy))*sc*1024.*uTS+1e-6),0.);','')} a=smp(tAlb,q,ux*sc,uy*sc,L); n=${P_('sml(tNrm,q,lo0,L)','smp(tNrm,q,ux*sc,uy*sc,L)')};
+          vec2 r=mat2(.8,.6,-.6,.8)*xz*sc*.27; vec3 a2=${P_('sml(tAlb,r,max(lo0-1.89,0.),L)','smp(tAlb,r,ux*sc*.27,uy*sc*.27,L)')}.rgb; a.rgb=mix(a.rgb,a2,.34+.34*far);
           if(i==0){ vec3 dry=vec3(1.30,1.05,.55),wet=vec3(.52,.70,.44); a.rgb*=.86*mix(wet,dry,smoothstep(.3,.75,n1*.6+n3*.5-ct.r*.35))*(.82+n2*.42); a.rgb=mix(a.rgb,a.rgb*vec3(.5,1.05,1.25),ct.a*.6);}
           if(i==1){ a.rgb=mix(a.rgb,vec3(.23,.165,.105)*(.6+a.g*2.2),road*.85); a.rgb*=vec3(.92,.95,.82)*(.7+n2*.5); if(road<.5)a.rgb=mix(a.rgb,vec3(.055,.085,.025)*(.5+a.g*4.),smoothstep(.5,.72,n1)*.7); }
           if(i==9){ a.rgb*=mix(vec3(.40,.56,.34),vec3(.80,.72,.46),smoothstep(.35,.8,n3*.5+n1*.55-ct.r*.3)); } if(i==7){ a.rgb*=mix(vec3(.62,.60,.58),vec3(.90,.84,.78),smoothstep(6.,1.5,H)); }
@@ -125,15 +127,15 @@ export class World {
       fEmis: `{ float lv=smoothstep(58.,40.,length(vWP.xz-vec2(480.,-450.))); if(lv>0.&&vWP.y>150.){ float a=texture2D(uNoise,vWP.xz/46.+uTime*.0016).g,b=texture2D(uNoise,vWP.xz/17.-uTime*.0031).r; float c=smoothstep(.42,.70,a*.6+b*.5); totalEmissiveRadiance+=mix(vec3(6.5,1.25,.10),vec3(.25,.02,.0),c)*lv; }
         float vn_=1.-abs(texture2D(uNoise,vWP.xz/170.).r+(texture2D(uNoise,vWP.xz/23.).g-.5)*.05-.5)*2.; float rv=smoothstep(.958,.988,vn_)*smoothstep(.5,.9,ct.g)*smoothstep(150.,70.,vWP.y)*smoothstep(12.,30.,vWP.y); if(rv>.003){ float fl=uTime*.02; float c1=texture2D(uNoise,vWP.xz/11.+vec2(fl,-fl*.6)).r, c2=texture2D(uNoise,vWP.xz/3.4+vec2(-fl*.5,fl)).g, c3=texture2D(uNoise,vWP.xz/1.1).b; float heat=rv*1.25-(c1*.55+c2*.45-.42)*1.9; float crk=1.-smoothstep(.0,.13,abs(c1*.6+c2*.4-.5)); heat=max(heat*.8+(c3-.5)*.25,crk*rv*.9); vec3 lc=mix(vec3(.16,.012,.0),vec3(2.6,.34,.02),smoothstep(.12,.55,heat)); lc=mix(lc,vec3(6.2,1.9,.22),smoothstep(.55,1.05,heat)); totalEmissiveRadiance+=lc*smoothstep(.02,.35,rv)*(.8+.2*sin(uTime*.7+n1*20.)); } }`,
     });
-    this.mesh = new THREE.Mesh(ig, this.mat); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.castShadow = true;
+    this.mesh = new THREE.Mesh(ig, this.mat); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.castShadow = !PHONE;
     this.mesh.customDepthMaterial = depthMat({ key: 'terrain', vHead, vMain, side: THREE.BackSide, uniforms: { tNrm: { value: this.tNrm } } });
-    this.mesh.onBeforeShadow = (r, o, c, sc) => { if (sc.right < 50) this.geo.instanceCount = 0; }; this.mesh.onAfterShadow = () => { this.geo.instanceCount = this.count; };
+    this.mesh.onBeforeShadow = (r, o, c, sc) => { if (PHONE || sc.right < 50) this.geo.instanceCount = 0; }; this.mesh.onAfterShadow = () => { this.geo.instanceCount = this.count; };
   }
   update(cam, frustum) {
     const A = this.aN.array; let c = 0; const cp = cam.position, mm = this.mm, max = this.MAXN; const R0 = 84 * (this.lod || 1); const box = _b;
     const dist2 = (x, z, s, lo, hi) => { const dx = Math.max(x - cp.x, 0, cp.x - x - s), dz = Math.max(z - cp.z, 0, cp.z - z - s), dy = Math.max(lo - cp.y, 0, cp.y - hi); return Math.sqrt(dx * dx + dy * dy + dz * dz); };
     const add = (x, z, s, l) => { if (c >= max) return; A[c * 4] = x; A[c * 4 + 1] = z; A[c * 4 + 2] = s; A[c * 4 + 3] = l >= 6 ? 1e6 : R0 * (1 << l); c++; };
-    const RF = [84, 40, 17]; const fine = (x, z, s, k, lo, hi) => { const d = dist2(x, z, s, lo, hi); if (k === 2 || d > RF[k + 1]) { if (c >= max) return; A[c * 4] = x; A[c * 4 + 1] = z; A[c * 4 + 2] = s; A[c * 4 + 3] = RF[k]; c++; return; } const h = s / 2; fine(x, z, h, k + 1, lo, hi); fine(x + h, z, h, k + 1, lo, hi); fine(x, z + h, h, k + 1, lo, hi); fine(x + h, z + h, h, k + 1, lo, hi); };
+    const RF = [84, 40, 17], K1 = PHONE ? 1 : 2; const fine = (x, z, s, k, lo, hi) => { const d = dist2(x, z, s, lo, hi); if (k >= K1 || d > RF[k + 1]) { if (c >= max) return; A[c * 4] = x; A[c * 4 + 1] = z; A[c * 4 + 2] = s; A[c * 4 + 3] = RF[k]; c++; return; } const h = s / 2; fine(x, z, h, k + 1, lo, hi); fine(x + h, z, h, k + 1, lo, hi); fine(x, z + h, h, k + 1, lo, hi); fine(x + h, z + h, h, k + 1, lo, hi); };
     const rec = (i, j, l) => {
       const m = mm[l], k = j * m.s + i, s = 32 << l, x = i * s - HALF, z = j * s - HALF, lo = m.lo[k], hi = m.hi[k]; const d = dist2(x, z, s, lo, hi);
       box.min.set(x, lo, z); box.max.set(x + s, hi, z + s); if (d > 130 && !frustum.intersectsBox(box)) return;

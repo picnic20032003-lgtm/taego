@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { SPECIES } from './species.js';
 import { roll } from './data.js';
-import { clamp, angd } from './util.js';
+import { clamp, angd, VP } from './util.js';
 const V = () => new THREE.Vector3(), _a = V(), _b = V(), _c = V();
 /* g: 무리, r: 실제 기록(시대·크기·발견지), n: 현장 소견, a: 가까이서 알게 된 것, b: 특별한 행동 */
 export const BOOK = {
@@ -63,12 +63,12 @@ export class Journal {
   reward() { const n = Math.floor(this.pieces() / STEP); if (n > this.sup) { this.sup = n; const g = this.g; setTimeout(() => { if (g.state !== 'play') return; g.ui.toast('본부에서 온 소식', '조사 자료가 도착했습니다. 답례로 좋은 무기를 보급합니다', 'gold'); g.play.start('drop', g.player.pos, 'hq'); }, 2600); } }
   /* ── 사진기 ── */
   aim(crop = this.crop()) { // 화면 속 주인공 고르기
-    const g = this.g, C = g.cam, o = C.position, H = innerHeight, th = Math.tan(C.fov * Math.PI / 360); let best = null, bs = 0; for (const d of g.dinos.list) {
+    const g = this.g, C = g.cam, o = C.position, H = VP.h, th = Math.tan(C.fov * Math.PI / 360); let best = null, bs = 0; for (const d of g.dinos.list) {
       if (d.key === 'tyrant' || !BOOK[d.key] || (d.cdist ?? 999) > 420 || !d.root.visible) continue; const top = d.h * 1.25; _a.set(d.pos.x, d.pos.y + d.h * .75, d.pos.z); _b.copy(_a).project(C); if (_b.z > 1) continue; const cx = _b.x / crop.w, cy = _b.y / crop.h; if (Math.abs(cx) > 1.05 || Math.abs(cy) > 1.05) continue; const dist = _a.distanceTo(o), side = Math.abs(Math.sin(Math.atan2(o.x - d.pos.x, o.z - d.pos.z) - d.yaw)), wid = d.len * (.35 + .65 * side); const size = Math.max(top / dist / th / 2, wid / dist / th / 2 / 1.5) / crop.h; const cen = 1 - Math.min(1, Math.hypot(cx, cy)); const s = size * (.4 + cen); if (s > bs) { bs = s; best = { d, dist, size, cen, front: Math.abs(angd(d.yaw, Math.atan2(o.x - d.pos.x, o.z - d.pos.z))) < 1.1 }; } }
     if (!best || best.size < .055) return null; const d = best.d; _a.set(d.pos.x, d.pos.y + d.h * .9, d.pos.z); _c.copy(_a).sub(o); const L = _c.length(); _c.divideScalar(L); const from = o.clone().addScaledVector(_c, g.player.cam.fp ? .3 : 2.6); const hit = g.raycast(from, _c.clone(), Math.max(.5, L - d.r - 3), { dinos: false }); best.hid = !!hit && hit.kind !== 'bush'; best.act = !!(d.rig.act || ['come', 'race', 'stalk', 'duel', 'eat', 'chase', 'dizzy', 'play', 'flee'].includes(d.state) || d.leap); best.near = best.size > 1.2; best.star = best.hid ? 0 : best.near ? 1 : 1 + (best.size > .26 ? 1 : 0) + (best.size > .40 && best.cen > .45 && (best.front || best.act) ? 1 : 0); return best;
   }
   /* 사진틀(3:2)이 화면에서 차지하는 비율 */
-  crop() { const W = innerWidth, H = innerHeight, k = .84; let w = W * k, h = w / 1.5; if (h > H * k) { h = H * k; w = h * 1.5; } return { w: w / W, h: h / H }; }
+  crop() { const W = VP.w, H = VP.h, k = .84; let w = W * k, h = w / 1.5; if (h > H * k) { h = H * k; w = h * 1.5; } return { w: w / W, h: h / H }; }
   tick(dt) { if ((this.t -= dt) > 0) return; this.t = .12; const a = this.aim(); this.cur = a; this.g.ui.camInfo(a); }
   shoot() { if (this.req || (this.cool || 0) > performance.now()) return; this.cool = performance.now() + 700; this.req = true; this.g.audio.click(2); }
   capture(cv) {

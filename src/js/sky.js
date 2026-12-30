@@ -1,6 +1,6 @@
 // 하늘: 대기 산란 + 볼륨 구름 + 별/달/오로라 → 파노라마(시분할) → 하늘돔·안개·반사·환경광
 import * as THREE from 'three';
-import { G, FS, GLSL_COMMON } from './gfx.js';
+import { G, FS, GLSL_COMMON, PHONE } from './gfx.js';
 
 const PANO = /* glsl */`varying vec2 vUv; ${GLSL_COMMON}
 uniform vec3 uSunReal,uMoon; uniform float uNight,uAurora;
@@ -22,13 +22,13 @@ float dens(vec3 p,float lo,float hi){float h=(p.y-lo)/(hi-lo);if(h<0.||h>1.)retu
 void main(){float el=vUv.y*vUv.y*1.5707963,az=(vUv.x-.5)*6.2831853;vec3 d=vec3(cos(az)*cos(el),sin(el),sin(az)*cos(el));
  vec3 sky=atmos(d,uSunReal,30.); 
  vec3 ns=mix(vec3(.022,.036,.070),vec3(.0065,.0125,.032),smoothstep(0.,.6,d.y));ns+=vec3(.02,.03,.05)*pow(max(dot(d,uMoon),0.),24.)*.6;sky+=ns*uNight;
- if(uAurora>.01&&uNight>.3){vec3 au=vec3(0.);float aj=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));for(int i=0;i<52;i++){float h=7.+(float(i)+aj)*.31;vec2 q=d.xz/(d.y+.16)*h;float n=textureLod(uNoise,q*.011+vec2(uTime*.0009,0.),0.).r;float n2=textureLod(uNoise,q*.034+vec2(-uTime*.0016,uTime*.0006)+n*.25,0.).r;
-   float r=exp(-abs(n2-.52)*42.)*smoothstep(.38,.62,n);float k=float(i)/52.;au+=.5*mix(vec3(.05,.95,.42),vec3(.42,.16,.95),smoothstep(.15,.9,k))*r*exp(-k*2.1);}
+ if(uAurora>.01&&uNight>.3){vec3 au=vec3(0.);float aj=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));for(int i=0;i<${PHONE ? 26 : 52};i++){float h=7.+(float(i)+aj)*${PHONE ? '.62' : '.31'};vec2 q=d.xz/(d.y+.16)*h;float n=textureLod(uNoise,q*.011+vec2(uTime*.0009,0.),0.).r;float n2=textureLod(uNoise,q*.034+vec2(-uTime*.0016,uTime*.0006)+n*.25,0.).r;
+   float r=exp(-abs(n2-.52)*42.)*smoothstep(.38,.62,n);float k=float(i)/${PHONE ? '26.;au+=1.' : '52.;au+=.5'}*mix(vec3(.05,.95,.42),vec3(.42,.16,.95),smoothstep(.15,.9,k))*r*exp(-k*2.1);}
   sky+=au*.055*uAurora*uNight*smoothstep(.03,.28,d.y);}
  float T=1.;vec3 C=vec3(0.);
- if(d.y>.012){float lo=1100.,hi=2150.;float t0=lo/d.y,t1=hi/d.y;float mx=34000.;if(t0<mx){t1=min(t1,t0+9000.);const int N=46;float dt=(t1-t0)/float(N);float mu=dot(d,uSunDir);
+ if(d.y>.012){float lo=1100.,hi=2150.;float t0=lo/d.y,t1=hi/d.y;float mx=34000.;if(t0<mx){t1=min(t1,t0+9000.);const int N=${PHONE ? 28 : 46};float dt=(t1-t0)/float(N);float mu=dot(d,uSunDir);
    float ph=mix((1.-.36)/pow(1.36-1.2*mu,1.5),(1.-.04)/pow(1.04+.4*mu,1.5),.45)*.42;vec3 amb=mix(vec3(.2,.25,.34),vec3(1.),.0)*(.10+uDay*1.55)+ns*uNight*6.;float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));float ml=clamp(log2(dt/40.),0.,4.);gML=ml;
-   for(int i=0;i<N;i++){vec3 p=d*(t0+dt*(float(i)+j));float n=dens(p,lo,hi);if(n>.004){float sg=n*.030;float od=0.;for(int k=1;k<=5;k++){float s=float(k)*float(k)*22.;od+=dens(p+uSunDir*s,lo,hi)*float(k)*44.*.030;}
+   for(int i=0;i<N;i++){vec3 p=d*(t0+dt*(float(i)+j));float n=dens(p,lo,hi);if(n>.004){float sg=n*.030;float od=0.;for(int k=1;k<=${PHONE ? 3 : 5};k++){float s=float(k)*float(k)*${PHONE ? '40.' : '22.'};od+=dens(p+uSunDir*s,lo,hi)*float(k)*${PHONE ? '92.' : '44.'}*.030;}
      float beer=max(exp(-od),exp(-od*.22)*.42);float pw=1.-exp(-n*9.);vec3 L=uSunCol*beer*ph*mix(.7,1.4,pw)+amb*(.42+.58*(p.y-lo)/(hi-lo))*.62;float a=exp(-sg*dt);C+=T*(1.-a)*L;T*=a;if(T<.012)break;}}
    float fade=exp(-t0/8500.);T=mix(1.,T,fade);C*=fade;}}
  gl_FragColor=vec4(sky*T+C,T);}`;
@@ -41,14 +41,14 @@ void main(){vec4 p=uInvProj*vec4(vUv*2.-1.,1.,1.);vec3 d=normalize(mat3(uInvView
   float mw=pow(textureLod(uNoise,vec2(d.x*.6+d.y*.3,d.z*.6),0.).r,2.)*exp(-pow(dot(d,normalize(vec3(.5,.35,-.8))),2.)*7.);c+=(vec3(st)*vec3(.8,.9,1.2)*.75+vec3(.020,.022,.034)*mw)*uNight*T*smoothstep(0.,.15,d.y);
   float m=dot(d,uMoon);float disc=smoothstep(.99955,.99968,m);vec3 mx=normalize(cross(vec3(0.,1.,0.),uMoon)),my=cross(uMoon,mx);vec2 mu2=vec2(dot(d,mx),dot(d,my))*34.;float cr=textureLod(uNoise,mu2*.24+.3,0.).r;c+=(disc*vec3(.95,.97,1.)*(.35+.9*cr)*1.7+pow(max(m,0.),1400.)*.14)*uNight*T;}
  float haze=smoothstep(.05,-.02,d.y);c=mix(c,fogColor(vec3(d.x,max(d.y,0.),d.z)),haze*.85);
- gl_FragColor=vec4(c,1.);}`;
+ ${PHONE ? 'c*=1.+(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.03;' : ''} gl_FragColor=vec4(c,1.);}`;
 
 export class Sky {
   constructor(pipe) {
     this.pipe = pipe; this.r = pipe.r; this.t = 8.2; this.dayLen = 26 * 60; this.weather = { cloud: .42, rain: 0, wind: .5, fog: 1 }; this.wT = { ...this.weather }; this.wTimer = 160;
     this.u = { uSunReal: { value: new THREE.Vector3(0, 1, 0) }, uMoon: { value: new THREE.Vector3(0, -1, 0) }, uNight: { value: 0 }, uAurora: { value: 0 } };
-    const mk = () => new THREE.WebGLRenderTarget(this.W = 2048, this.H = 768, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping });
-    this.rt = [mk(), mk()]; this.cur = 0; this.strip = 0; this.strips = 24;
+    const mk = () => new THREE.WebGLRenderTarget(this.W = PHONE ? 1536 : 2048, this.H = PHONE ? 576 : 768, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping });
+    this.rt = [mk(), mk()]; this.cur = 0; this.strip = 0; this.strips = PHONE ? 96 : 24;
     this.pano = new FS(PANO, { ...G, ...this.u });
     this.dome = new FS(DOME, { ...G, ...this.u, uInvProj: pipe.dep.uInvProj, uInvView: pipe.dep.uInvView });
     const g = this.dome.scene.children[0].geometry;
@@ -61,7 +61,7 @@ export class Sky {
     this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), this.envMat));
     this.pm = new THREE.PMREMGenerator(this.r); this.envRT = null; this.envTimer = 0; this.sunVis = 1;
     const mkL = (n, s) => { const l = new THREE.DirectionalLight(0xffffff, 1); l.castShadow = true; l.shadow.camera.near = 1; l.shadow.camera.far = 900; const c = l.shadow.camera; c.left = c.bottom = -n; c.right = c.top = n; l.shadow.mapSize.set(s, s); return l; };
-    this.L0 = mkL(24, 2048); this.L1 = mkL(120, 2048); this.L0.shadow.normalBias = .035; this.L1.shadow.normalBias = .22; this.L0.shadow.bias = -.0002; this.L1.shadow.bias = -.0006; this.L0.shadow.radius = 1.4; this.L1.shadow.radius = 1.2;
+    this.n0 = PHONE ? 32 : 24; this.L0 = mkL(this.n0, 2048); this.L1 = mkL(120, 2048); this.L0.shadow.normalBias = .035; this.L1.shadow.normalBias = .22; this.L0.shadow.bias = -.0002; this.L1.shadow.bias = -.0006; this.L0.shadow.radius = 1.4; this.L1.shadow.radius = 1.2;
     this.L1.shadow.autoUpdate = false; this.frame = 0; this.flash = 0;
   }
   setShadow(q) { for (const [l, s] of [[this.L0, q.shadow], [this.L1, q.shadowFar]]) { l.shadow.mapSize.set(s, s); l.shadow.map?.dispose(); l.shadow.map = null; } this.L1.shadow.needsUpdate = true; }
@@ -93,9 +93,14 @@ export class Sky {
   }
   /* 산 그림자: 해 방향으로 능선을 훑어 '그림자 높이'를 만든다 */
   initTerrain(world) { const N = this.tN = 512, h = this.tH = new Float32Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) h[j * N + i] = world.height(i * 4 - 1022, j * 4 - 1022); this.tS = new Float32Array(N * N); const t = new THREE.DataTexture(new Uint16Array(N * N), N, N, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; G.uTSh.value = this.tT = t; this.tD = new THREE.Vector3(9, 9, 9); this.terrainShadow(true); }
-  terrainShadow(force) { if (!this.tH) return; const D = G.uSunDir.value; if (!force && this.tD.distanceTo(D) < .008) return; this.tD.copy(D); const N = this.tN, H = this.tH, S = this.tS, O = this.tT.image.data; const ax = Math.abs(D.x), az = Math.abs(D.z), hl = Math.hypot(D.x, D.z) || 1e-3; const major = ax > az, m = Math.max(ax, az); const st = 4 * hl / m, drop = st * Math.min(6, D.y / hl); const sx = D.x / m, sz = D.z / m; const T = THREE.DataUtils.toHalfFloat;
-    for (let a = 0; a < N; a++) { const p = (major ? sx : sz) > 0 ? N - 1 - a : a; for (let q = 0; q < N; q++) { const i = major ? p : q, j = major ? q : p, o = j * N + i; const x = i + sx, z = j + sz; let v = -40; if (x >= 0 && z >= 0 && x <= N - 1 && z <= N - 1) { if (major) { const z0 = z | 0, f = z - z0, u = Math.round(x); const o0 = z0 * N + u, o1 = Math.min(N - 1, z0 + 1) * N + u; v = Math.max(S[o0], H[o0]) * (1 - f) + Math.max(S[o1], H[o1]) * f - drop; } else { const x0 = x | 0, f = x - x0, u = Math.round(z); const o0 = u * N + x0, o1 = u * N + Math.min(N - 1, x0 + 1); v = Math.max(S[o0], H[o0]) * (1 - f) + Math.max(S[o1], H[o1]) * f - drop; } } S[o] = v; O[o] = T(Math.max(-60, v)); } } this.tT.needsUpdate = true; }
-  updateEnv() { const old = this.envRT; this.envRT = this.pm.fromScene(this.envScene, 0, .1, 50, { size: 64 }); this.scene.environment = this.envRT.texture; old?.dispose(); }
+  terrainShadow(force) {
+    if (!this.tH) return; const N = this.tN; let J = this.tJ; if (!J) { const D = G.uSunDir.value; if (!force && this.tD.distanceTo(D) < .008) return; this.tD.copy(D); const ax = Math.abs(D.x), az = Math.abs(D.z), hl = Math.hypot(D.x, D.z) || 1e-3, m = Math.max(ax, az), st = 4 * hl / m; J = this.tJ = { a: 0, major: ax > az, drop: st * Math.min(6, D.y / hl), sx: D.x / m, sz: D.z / m }; }
+    const { major, drop, sx, sz } = J, H = this.tH, S = this.tS, O = this.tT.image.data, T = THREE.DataUtils.toHalfFloat, e = force ? N : Math.min(N, J.a + (PHONE ? 10 : 24));
+    for (let a = J.a; a < e; a++) { const p = (major ? sx : sz) > 0 ? N - 1 - a : a; for (let q = 0; q < N; q++) { const i = major ? p : q, j = major ? q : p, o = j * N + i, x = i + sx, z = j + sz; let v = -40; if (x >= 0 && z >= 0 && x <= N - 1 && z <= N - 1) { let o0, o1, f; if (major) { const z0 = z | 0, u = Math.round(x); f = z - z0; o0 = z0 * N + u; o1 = Math.min(N - 1, z0 + 1) * N + u; } else { const x0 = x | 0, u = Math.round(z); f = x - x0; o0 = u * N + x0; o1 = u * N + Math.min(N - 1, x0 + 1); } const s0 = S[o0], h0 = H[o0], s1 = S[o1], h1 = H[o1]; v = (s0 > h0 ? s0 : h0) * (1 - f) + (s1 > h1 ? s1 : h1) * f - drop; } S[o] = v; O[o] = T(v < -60 ? -60 : v); } }
+    J.a = e; if (e >= N) { this.tJ = null; this.tT.needsUpdate = true; }
+  }
+  updateEnv() { const old = this.envRT, P = this.r.info.programs, hold = Array.prototype.push; P.push = function (p) { p.usedTimes++; return hold.call(this, p); }; /* 환경광용 셰이더를 버리지 않고 계속 쓴다 */ this.envRT = this.pm.fromScene(this.envScene, 0, .1, 50, { size: 64 }); delete P.push; this.scene.environment = this.envRT.texture; old?.dispose(); }
+  farDue(cam, fwd) { const q = this.fq ||= { x: 1e9, z: 0, fx: 0, fz: 0, d: new THREE.Vector3(), f: 0 }; const x = cam.x + fwd.x * 70, z = cam.z + fwd.z * 70; if (Math.hypot(x - q.x, z - q.z) < 22 && q.d.distanceToSquared(G.uSunDir.value) < 1e-5 && this.frame - q.f < 900 || this.frame - q.f < 8) return false; q.x = x; q.z = z; q.d.copy(G.uSunDir.value); q.f = this.frame; return true; }
   init() { this.setCelestial(); this.renderPano(true); this.updateEnv(); }
   update(dt, cam, fwd, freeze) {
     if (!freeze) this.t = (this.t + dt * 24 / this.dayLen * (this.night > .8 ? 1.7 : 1)) % 24;
@@ -108,8 +113,9 @@ export class Sky {
     G.uFog.value.set(.00030 * W.fog * (1 + dawn * 2.6 + this.night * .5), .021,   .000058 * (1 + (W.fog - 1) * .5), 0);
     this.u.uAurora.value = Math.max(0, this.night - .3) * 1.4 * Math.max(0, 1 - W.cloud * .9);
     if (this.renderPano(false)) { this.envTimer--; if (this.envTimer <= 0) { this.updateEnv(); this.envTimer = 4; } }
-    this.fit(this.L0, 24, cam, fwd, 15); this.frame++; if (this.frame % 20 === 5) this.terrainShadow();
-    if (this.frame % 3 === 1) { this.fit(this.L1, 120, cam, fwd, 70); this.L1.shadow.needsUpdate = true; }
+    this.fit(this.L0, this.n0, cam, fwd, this.n0 * .62); this.frame++; if (this.tJ || this.frame % 20 === 5) this.terrainShadow();
+    // 먼 그림자: PC는 3프레임마다, 폰은 충분히 움직였을 때만(움직이는 것은 가까운 그림자가 맡는다)
+    if (PHONE ? this.farDue(cam, fwd) : this.frame % 3 === 1) { this.fit(this.L1, 120, cam, fwd, 70); this.L1.shadow.needsUpdate = true; }
   }
 }
 const _a = new THREE.Vector3(), _q = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _m = new THREE.Matrix4(), _z = new THREE.Vector3(), _u = new THREE.Vector3(.01, 1, .02);

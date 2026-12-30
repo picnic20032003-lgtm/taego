@@ -1,6 +1,8 @@
 // 렌더러 핵심: 공용 유니폼, 재질 패치(캐스케이드 그림자·숲 차폐·투과광), HDR 파이프라인과 후처리
 import * as THREE from 'three';
 
+/* 폰·태블릿이면 셰이더와 모형을 가벼운 쪽으로 만든다 */
+export const PHONE = (() => { try { const u = new URLSearchParams(location.search); return (matchMedia('(pointer:coarse)').matches || u.has('touch')) && Math.min(screen.width, screen.height) < 1100 || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent); } catch { return false; } })();
 export const G = {   // 모든 셰이더가 공유하는 유니폼
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(.4, .6, .3) }, uSunCol: { value: new THREE.Color(1, 1, 1) }, uDay: { value: 1 },
   uWind: { value: new THREE.Vector3(1, .3, .5) }, uCam: { value: new THREE.Vector3() }, uHeight: { value: null }, uNormalT: { value: null }, uCtrl: { value: null }, uCanopy: { value: null },
@@ -39,7 +41,15 @@ vec3 windAt(vec3 p,float t){vec2 q=p.xz*.011-uWind.xy*t*.07;float g=textureLod(u
  float a=uWind.z*(.25+1.9*g*g);return vec3(uWind.x*a*(.7+.6*sin(t*1.9+g2*9.)),0.,uWind.y*a*(.7+.6*sin(t*1.7+g2*11.)));}
 `;
 
-const SOFT = /* glsl */`
+const SOFT = PHONE ? /* glsl */`
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
+float shT(sampler2D m,ivec2 p,float z){return step(z,unpackRGBAToDepth(texelFetch(m,p,0)));}
+float shN(sampler2D m,float sz,float bias,vec4 sc){vec3 c=sc.xyz/sc.w;c.z+=bias;if(c.z>1.||c.x<=.002||c.x>=.998||c.y<=.002||c.y>=.998)return 1.;vec2 q=c.xy*sz,b=floor(q),f=q-b,g=1.-f;ivec2 i=ivec2(b);
+ return ((shT(m,i+ivec2(-1,-1),c.z)*g.x+shT(m,i+ivec2(0,-1),c.z)+shT(m,i+ivec2(1,-1),c.z)*f.x)*g.y+(shT(m,i+ivec2(-1,0),c.z)*g.x+shT(m,i,c.z)+shT(m,i+ivec2(1,0),c.z)*f.x)+(shT(m,i+ivec2(-1,1),c.z)*g.x+shT(m,i+ivec2(0,1),c.z)+shT(m,i+ivec2(1,1),c.z)*f.x)*f.y)*.25;}
+float shF(sampler2D m,float sz,float bias,vec4 sc){vec3 c=sc.xyz/sc.w;c.z+=bias;if(c.z>1.||c.x<=.002||c.x>=.998||c.y<=.002||c.y>=.998)return 1.;vec2 q=c.xy*sz-.5,b=floor(q),f=q-b;ivec2 i=ivec2(b);
+ return mix(mix(shT(m,i,c.z),shT(m,i+ivec2(1,0),c.z),f.x),mix(shT(m,i+ivec2(0,1),c.z),shT(m,i+ivec2(1,1),c.z),f.x),f.y);}
+#endif
+` : /* glsl */`
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
 const vec2 PD[12]=vec2[12](vec2(-.326,-.406),vec2(-.840,-.074),vec2(-.696,.457),vec2(-.203,.621),vec2(.962,-.195),vec2(.473,-.480),vec2(.519,.767),vec2(.185,-.893),vec2(.507,.064),vec2(.896,.412),vec2(-.322,-.933),vec2(-.792,-.598));
 float pcss(sampler2D m,vec2 sz,float bias,vec4 sc,float range,float amp,vec2 fc){ vec3 c=sc.xyz/sc.w; c.z+=bias; if(c.z>1.||c.x<0.||c.x>1.||c.y<0.||c.y>1.)return 1.;
@@ -48,6 +58,8 @@ float pcss(sampler2D m,vec2 sz,float bias,vec4 sc,float range,float amp,vec2 fc)
  for(int i=0;i<12;i++)s+=step(c.z,unpackRGBAToDepth(texture2D(m,c.xy+R*PD[i]*px*r))); return s/12.; }
 #endif
 `;
+const S_FAR = PHONE ? 's2=mix(1.,shF(directionalShadowMap[1],ds.shadowMapSize.x,ds.shadowBias,vDirectionalShadowCoord[1]),kf);' : 's2=mix(1.,getShadow(directionalShadowMap[1],ds.shadowMapSize,ds.shadowIntensity,ds.shadowBias,ds.shadowRadius,vDirectionalShadowCoord[1]),kf);';
+const S_NEAR = PHONE ? 's1=shN(directionalShadowMap[0],ds.shadowMapSize.x,ds.shadowBias,vDirectionalShadowCoord[0]);' : 's1=uSoft>.5?pcss(directionalShadowMap[0],ds.shadowMapSize,ds.shadowBias,vDirectionalShadowCoord[0],48.,1.,gl_FragCoord.xy):getShadow(directionalShadowMap[0],ds.shadowMapSize,ds.shadowIntensity,ds.shadowBias,ds.shadowRadius,vDirectionalShadowCoord[0]);';
 const DIR_BLOCK = /* glsl */`
 #if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
  { getDirectionalLightInfo( directionalLights[ 0 ], directLight );
@@ -59,8 +71,8 @@ const DIR_BLOCK = /* glsl */`
     DirectionalLightShadow ds;
     float kn=smoothstep(.98,.82,na), kf=smoothstep(.98,.86,nb);
     float s1=1.,s2=1.;
-    if(kn<1.&&kf>0.){ds=directionalLightShadows[1];s2=mix(1.,getShadow(directionalShadowMap[1],ds.shadowMapSize,ds.shadowIntensity,ds.shadowBias,ds.shadowRadius,vDirectionalShadowCoord[1]),kf);}
-    if(kn>0.){ds=directionalLightShadows[0];s1=uSoft>.5?pcss(directionalShadowMap[0],ds.shadowMapSize,ds.shadowBias,vDirectionalShadowCoord[0],48.,1.,gl_FragCoord.xy):getShadow(directionalShadowMap[0],ds.shadowMapSize,ds.shadowIntensity,ds.shadowBias,ds.shadowRadius,vDirectionalShadowCoord[0]);}
+    if(kn<1.&&kf>0.){ds=directionalLightShadows[1];${S_FAR}}
+    if(kn>0.){ds=directionalLightShadows[0];${S_NEAR}}
     sh=mix(s2,s1,kn); FARSHADOW
    }
   #endif
@@ -72,7 +84,8 @@ const DIR_BLOCK = /* glsl */`
 `;
 const LFB = THREE.ShaderChunk.lights_fragment_begin;
 const i0 = LFB.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'), i1 = LFB.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )');
-const LIGHTS = (far) => LFB.slice(0, i0) + DIR_BLOCK.replace('FARSHADOW', far ? 'float cn=textureLod(uCanopy,wuv(vWP.xz+uSunDir.xz/max(uSunDir.y,.25)*7.),0.).r; sh*=mix(mix(1.,.42,smoothstep(.12,.75,cn)),1.,max(kf,kn));' : '') + LFB.slice(i1);
+const LAMPS = LFB.slice(0, i0).replaceAll('RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,'); // 꺼진 등은 계산하지 않는다
+const LIGHTS = (far) => LAMPS + DIR_BLOCK.replace('FARSHADOW', far ? 'float cn=textureLod(uCanopy,wuv(vWP.xz+uSunDir.xz/max(uSunDir.y,.25)*7.),0.).r; sh*=mix(mix(1.,.42,smoothstep(.12,.75,cn)),1.,max(kf,kn));' : '') + LFB.slice(i1);
 
 /* 모든 게임 재질은 이 함수를 거친다 */
 export function patch(mat, o = {}) {
@@ -129,9 +142,9 @@ export function depthMat(o = {}, map, alphaTest = 0) {
 }
 
 export const QUALITY = {
-  p1: { phone: true, name: '가볍게', scale: .62, cap: 1.25, msaa: 0, shadow: 768, shadowFar: 512, ao: false, soft: 0, mb: 0, rays: false, ssr: 0, grass: .16, veg: .35, tree0: 7, tree1: 32, bloom: true, fur: .3, lod: .75 },
-  p2: { phone: true, name: '보통', scale: .72, cap: 1.5, msaa: 0, shadow: 1024, shadowFar: 768, ao: false, soft: 0, mb: 0, rays: false, ssr: 0, grass: .28, veg: .5, tree0: 10, tree1: 44, bloom: true, fur: .5, lod: .85 },
-  p3: { phone: true, name: '선명하게', scale: .9, cap: 1.75, msaa: 0, shadow: 1536, shadowFar: 1024, ao: false, soft: 0, mb: 0, rays: true, ssr: 0, grass: .45, veg: .7, tree0: 15, tree1: 58, bloom: true, fur: .8, lod: 1 },
+  p1: { phone: true, name: '가볍게', scale: .66, cap: 1.6, msaa: 0, shadow: 1024, shadowFar: 768, ao: false, soft: 0, mb: 0, rays: false, ssr: 0, grass: .26, veg: .45, tree0: 9, tree1: 38, bloom: true, fur: .3, lod: .8 },
+  p2: { phone: true, name: '보통', scale: .72, cap: 2, msaa: 0, shadow: 1536, shadowFar: 1024, ao: false, soft: 0, mb: 0, rays: false, ssr: 0, grass: .42, veg: .62, tree0: 13, tree1: 50, bloom: true, fur: .5, lod: 1 },
+  p3: { phone: true, name: '선명하게', scale: .76, cap: 2.5, msaa: 0, shadow: 2048, shadowFar: 1536, ao: false, soft: 0, mb: 0, rays: true, ssr: 0, grass: .62, veg: .85, tree0: 18, tree1: 64, bloom: true, fur: .8, lod: 1.15 },
   low: { name: '낮음', scale: .7, msaa: 0, shadow: 1024, shadowFar: 1024, ao: false, soft: 0, mb: 0, rays: false, ssr: 0, grass: .35, veg: .55, tree0: 14, tree1: 55, bloom: true },
   mid: { name: '중간', scale: .85, msaa: 2, shadow: 2048, shadowFar: 1024, ao: true, soft: 1, mb: 0, rays: true, ssr: 12, grass: .65, veg: .8, tree0: 20, tree1: 75, bloom: true },
   high: { name: '높음', scale: 1, msaa: 4, shadow: 2048, shadowFar: 2048, ao: true, soft: 1, mb: 1, rays: true, ssr: 18, grass: 1, veg: 1, tree0: 26, tree1: 100, bloom: true },
@@ -149,6 +162,20 @@ class FS {
   render(r, target) { r.setRenderTarget(target); r.render(this.scene, this.cam); }
 }
 export { FS };
+/* 낮은 해상도 그림을 선명하게 키운다: Snapdragon Game Super Resolution 1 (Qualcomm, BSD-3-Clause)을 WebGL2에 맞게 옮김 */
+const SGSR = /* glsl */`varying vec2 vUv; uniform sampler2D tA; uniform vec2 uSz; uniform float uTime;
+float L(ivec2 p){return texelFetch(tA,clamp(p,ivec2(0),ivec2(uSz)-1),0).a;}
+float lz(float x){float a=x-4.,b=x*a-a;return b*a*a;}
+vec2 wy(float dx,float dy,float c,vec3 d){float e=dx*d.z+dy*d.y;float x=dx*dx+dy*dy+e*e*(clamp(c*c*d.x,0.,1.)*.7-1.);float w=lz(x);return vec2(w,w*c);}
+void main(){vec4 c=textureLod(tA,vUv,0.);vec2 ic=vUv*uSz+vec2(-.5,.5),ip=floor(ic),pl=ic-ip;ivec2 p=ivec2(ip);
+ vec4 l;l.y=L(p);l.z=L(p+ivec2(0,-1));
+ if(abs(l.z-l.y)+abs(c.a-l.y)+abs(c.a-l.z)>.031){
+  l.x=L(p+ivec2(-1,0));l.w=L(p+ivec2(-1,-1));vec4 r=vec4(L(p+ivec2(1,0)),L(p+ivec2(2,0)),L(p+ivec2(2,-1)),L(p+ivec2(1,-1)));vec4 u=vec4(L(p+ivec2(0,-2)),L(p+ivec2(1,-2)),L(p+ivec2(1,1)),L(p+ivec2(0,1)));
+  float m=(l.y+l.z+r.x+r.w)*.25;l-=m;r-=m;u-=m;float ca=c.a-m;float s=dot(abs(l)+abs(r)+abs(u),vec4(1.));float q=10.14185/max(s,1e-4);
+  float a=r.x-l.z,b=r.w-l.y;vec2 dl=vec2(a+b,a-b);dl/=sqrt(dot(dl,dl)+3.07574e-5);vec3 d=vec3(q*q,dl);
+  vec2 w=wy(pl.x,pl.y+1.,u.x,d)+wy(pl.x-1.,pl.y+1.,u.y,d)+wy(pl.x-1.,pl.y-2.,u.z,d)+wy(pl.x,pl.y-2.,u.w,d)+wy(pl.x+1.,pl.y-1.,l.x,d)+wy(pl.x,pl.y-1.,l.y,d)+wy(pl.x,pl.y,l.z,d)+wy(pl.x+1.,pl.y,l.w,d)+wy(pl.x-1.,pl.y-1.,r.x,d)+wy(pl.x-2.,pl.y-1.,r.y,d)+wy(pl.x-2.,pl.y,r.z,d)+wy(pl.x-1.,pl.y,r.w,d);
+  float hi=max(max(l.y,l.z),max(r.x,r.w)),lo=min(min(l.y,l.z),min(r.x,r.w));c.rgb+=clamp(clamp(1.9*w.y/w.x,lo,hi)-ca,-.09,.09);}
+ float g=fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,78.233)))*43758.5453)-.5;gl_FragColor=vec4(clamp(c.rgb+g*.012,0.,1.),1.);}`;
 
 const DEPTH_FN = /* glsl */`
 uniform highp sampler2D tDepth; uniform mat4 uInvProj,uInvView; uniform vec2 uNF;
@@ -207,8 +234,7 @@ export class Pipeline {
        if(hi-lo>max(.04,hi*.11)){vec2 d=vec2(-((nw+ne)-(sw+se)),((nw+sw)-(ne+se)));float r=max((nw+ne+sw+se)*.03125,.0078);float k=1./(min(abs(d.x),abs(d.y))+r);d=clamp(d*k,-8.,8.)*uPx;
         vec3 a=.5*(texture2D(tA,vUv+d*(1./3.-.5)).rgb+texture2D(tA,vUv+d*(2./3.-.5)).rgb);vec3 b=a*.5+.25*(texture2D(tA,vUv-d*.5).rgb+texture2D(tA,vUv+d*.5).rgb);float l=dot(b,vec3(.299,.587,.114));c=(l<lo||l>hi)?a:b;}
        else{vec3 s=texture2D(tA,vUv+vec2(1.,0.)*uPx).rgb+texture2D(tA,vUv-vec2(1.,0.)*uPx).rgb+texture2D(tA,vUv+vec2(0.,1.)*uPx).rgb+texture2D(tA,vUv-vec2(0.,1.)*uPx).rgb;c=clamp(c+(c-s*.25)*uSharp,0.,1.);}
-       float g=fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,78.233)))*43758.5453)-.5;c+=g*.014;
-       gl_FragColor=vec4(pow(max(c,0.),vec3(1.)),1.);}`, { tA: { value: null }, uPx: { value: new THREE.Vector2() }, uTime: G.uTime, uSharp: { value: .55 } });
+       ${PHONE ? 'gl_FragColor=vec4(max(c,0.),dot(max(c,0.),vec3(.299,.587,.114)));' : 'float g=fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,78.233)))*43758.5453)-.5;c+=g*.014; gl_FragColor=vec4(max(c,0.),1.);'}}`, { tA: { value: null }, uPx: { value: new THREE.Vector2() }, uTime: G.uTime, uSharp: { value: PHONE ? .30 : .55 } }); if (PHONE) this.sr = new FS(SGSR, { tA: { value: null }, uSz: { value: new THREE.Vector2() }, uTime: G.uTime });
     this.mb = new FS(`varying vec2 vUv;${DEPTH_FN} uniform sampler2D tCol; uniform mat4 uPrev; uniform float uK; float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
       void main(){float d=texture2D(tDepth,vUv).r; vec4 w=uInvView*vec4(viewPos(vUv,d),1.); vec4 q=uPrev*w; vec2 u0=q.xy/q.w*.5+.5; vec2 v=(vUv-u0)*uK; float z=linZ(d); v*=smoothstep(4.5,11.,z); float l=length(v); if(l>.035)v*=.035/l; vec3 c=texture2D(tCol,vUv).rgb; if(l<.0006){gl_FragColor=vec4(c,1.);return;} float j=ign(gl_FragCoord.xy); float n=1.; for(int i=0;i<7;i++){vec2 u=vUv+v*((float(i)+j)/7.-.5); float dz=linZ(texture2D(tDepth,u).r); float k=smoothstep(3.,7.,dz); c+=texture2D(tCol,u).rgb*k; n+=k;} gl_FragColor=vec4(c/n,1.);}`, { ...D, tCol: { value: null }, uPrev: { value: new THREE.Matrix4() }, uK: { value: .5 } }); this.pvp = null;
     this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true;
@@ -219,12 +245,12 @@ export class Pipeline {
     if (W === this.w && H === this.h) return;
     this.w = W; this.h = H; this.r.setPixelRatio(1); { const o = Math.min(devicePixelRatio || 1, this.q.cap || 1.5); this.r.setSize(Math.round(w * o), Math.round(h * o), false); }
     this.rts?.forEach(t => { t.depthTexture?.dispose(); t.dispose(); });
-    const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, ...o });
+    const sm = this.f11 ??= PHONE && !!this.r.getContext().getExtension('EXT_color_buffer_float'); const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: sm ? THREE.UnsignedInt101111Type : THREE.HalfFloatType, format: sm ? THREE.RGBFormat : THREE.RGBAFormat, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, ...o });
     const dt = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); dt.minFilter = dt.magFilter = THREE.NearestFilter;
     this.rtS = rt(W, H, { depthBuffer: true, depthTexture: dt, samples: this.q.msaa }); this.rtC = rt(W, H); this.rtM = rt(this.q.mb ? W : 1, this.q.mb ? H : 1); this.pvp = null;
-    this.rtAO = rt(W / 2, H / 2); this.rtAO2 = rt(W / 2, H / 2); this.rtR = rt(W / 4, H / 4); this.rtL = rt(W, H, { type: THREE.UnsignedByteType });
-    this.bl = []; for (let i = 0, a = W / 2, b = H / 2; i < 6; i++, a /= 2, b /= 2) this.bl.push(rt(a, b));
-    this.rts = [this.rtS, this.rtC, this.rtM, this.rtAO, this.rtAO2, this.rtR, this.rtL, ...this.bl]; this.dep.tDepth.value = dt;
+    { const k = this.q.ao ? 2 : 1e6; this.rtAO = rt(W / k, H / k); this.rtAO2 = rt(W / k, H / k); } this.rtR = rt(W / 4, H / 4); const lo = { type: THREE.UnsignedByteType, format: THREE.RGBAFormat }; this.rtL = rt(W, H, lo); this.rtF = PHONE ? rt(W, H, lo) : null;
+    this.bl = []; const k0 = PHONE ? 4 : 2; for (let i = 0, a = W / k0, b = H / k0; i < (PHONE ? 5 : 6); i++, a /= 2, b /= 2) this.bl.push(rt(a, b));
+    this.rts = [this.rtS, this.rtC, this.rtM, this.rtAO, this.rtAO2, this.rtR, this.rtL, ...this.bl]; if (this.rtF) this.rts.push(this.rtF); this.dep.tDepth.value = dt;
   }
   render(scene, cam, sunVis) {
     const r = this.r, D = this.dep; r.info.reset(); this.timer(true);
@@ -241,7 +267,7 @@ export class Pipeline {
     let out = this.rtC; if (this.q.mb && this.useMB !== false) { _m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const e = cam.matrixWorld.elements, l = this.lcm; const cut = !l || Math.hypot(e[12] - l[12], e[13] - l[13], e[14] - l[14]) > 4 || e[8] * l[8] + e[9] * l[9] + e[10] * l[10] < .93; this.lcm = e.slice(); if (this.pvp && !cut) { this.mb.u.tCol.value = this.rtC.texture; this.mb.u.uPrev.value.copy(this.pvp); this.mb.u.uK.value = this.mbK || .5; this.mb.render(r, this.rtM); out = this.rtM; } (this.pvp ||= new THREE.Matrix4()).copy(_m); }
     // 블룸
     let src = out, W = this.w, H = this.h;
-    for (let i = 0; i < this.bl.length; i++) { const u = this.down.u; u.tA.value = src.texture; u.uPx.value.set(1 / src.width, 1 / src.height); u.uFirst.value = i ? 0 : .9; this.down.render(r, this.bl[i]); src = this.bl[i]; }
+    for (let i = 0; i < this.bl.length; i++) { const u = this.down.u; u.tA.value = src.texture; { const k = PHONE && !i ? 1.7 : 1; u.uPx.value.set(k / src.width, k / src.height); } u.uFirst.value = i ? 0 : .9; this.down.render(r, this.bl[i]); src = this.bl[i]; }
     for (let i = this.bl.length - 1; i > 0; i--) { const u = this.up.u; u.tA.value = this.bl[i].texture; u.uPx.value.set(1 / this.bl[i].width, 1 / this.bl[i].height); this.up.render(r, this.bl[i - 1]); }
     // 빛줄기
     let rays = this.black;
@@ -251,15 +277,22 @@ export class Pipeline {
       if (k > .005) { this.rays.u.tCol.value = this.rtS.texture; this.rays.u.uSunSS.value.set(p.x * .5 + .5, p.y * .5 + .5, k * .115); this.rays.render(r, this.rtR); rays = this.rtR.texture; }
     }
     const t = this.tone.u; t.tCol.value = out.texture; t.tBloom.value = this.bl[0].texture; t.tRays.value = rays; t.uUnderF.value = G.uUnder.value; this.tone.render(r, this.rtL);
-    this.fxaa.u.tA.value = this.rtL.texture; this.fxaa.u.uPx.value.set(1 / this.w, 1 / this.h); this.fxaa.render(r, null); this.timer(false);
+    this.fxaa.u.tA.value = this.rtL.texture; this.fxaa.u.uPx.value.set(1 / this.w, 1 / this.h); if (this.sr) { this.fxaa.render(r, this.rtF); this.sr.u.tA.value = this.rtF.texture; this.sr.u.uSz.value.set(this.w, this.h); this.sr.render(r, null); } else this.fxaa.render(r, null); this.timer(false);
   }
   /* 셰이더를 한꺼번에 맡기고 다 될 때까지 기다린다(드라이버가 병렬로 컴파일) */
   async warm(scene, cam, onp = () => { }) {
     const r = this.r, keep = r.getRenderTarget(); scene.updateMatrixWorld(true); r.setRenderTarget(this.rtS); r.compile(scene, cam); await new Promise(q => setTimeout(q, 0));
     // 그림자용 재질
-    const back = [], dm = this.dm0 ||= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide }; scene.traverse(o => { if (!o.isMesh || !o.material) return; back.push([o, o.material]); if (o.castShadow && !Array.isArray(o.material)) { const d = o.customDepthMaterial; if (d) { d.side = o.material.shadowSide ?? SIDE[o.material.side]; o.material = d; } else { const s = o.material.shadowSide ?? SIDE[o.material.side]; o.material = (this.dms ||= {})[s] ||= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: s }); } } }); try { r.compile(scene, cam); } finally { for (const [o, m] of back) o.material = m; }
-    r.setRenderTarget(this.rtC); r.compile(this.waterScene, cam); r.compile(this.fxScene, cam); for (const f of [this.ao, this.aoBlur, this.comp, this.down, this.up, this.rays, this.tone, this.fxaa, this.mb]) r.compile(f.scene, f.cam); r.setRenderTarget(keep);
-    const L = [...r.info.programs], t0 = performance.now(); for (; ;) { const n = L.filter(p => p.isReady()).length; onp(n / L.length); if (n >= L.length || performance.now() - t0 > 20000) break; await new Promise(q => setTimeout(q, 16)); } return L.length;
+    const back = [], SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide }; scene.traverse(o => { if (!o.isMesh || !o.material) return; back.push([o, o.material]); if (o.castShadow && !Array.isArray(o.material)) { const d = o.customDepthMaterial; if (d) { d.side = o.material.shadowSide ?? SIDE[o.material.side]; o.material = d; } else { const s = o.material.shadowSide ?? SIDE[o.material.side]; o.material = (this.dms ||= {})[s] ||= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: s }); } } }); try { r.compile(scene, cam); } finally { for (const [o, m] of back) o.material = m; }
+    r.setRenderTarget(this.rtC); r.compile(this.waterScene, cam); r.compile(this.fxScene, cam); for (const f of [...(PHONE ? [this.sr] : [this.ao, this.aoBlur, this.mb]), this.comp, this.down, this.up, this.rays, this.tone, this.fxaa]) r.compile(f.scene, f.cam); r.setRenderTarget(keep);
+    const L = [...r.info.programs], t0 = performance.now(); for (; ;) { const n = L.filter(p => p.isReady()).length; onp(n / L.length); if (n >= L.length || performance.now() - t0 > 20000) break; await new Promise(q => setTimeout(q, 16)); } this.prime(scene, cam); return L.length;
+  }
+  /* 재질마다 실제로 한 번씩 아주 작은 화면에 그려 둔다. 휴대폰은 '처음 그리는 순간'에 마무리 컴파일과 그림 올리기를 해서 플레이 중에 멈칫한다 */
+  prime(scene, cam) {
+    const r = this.r, keep = r.getRenderTarget(), undo = [], seen = this.seen ||= new Set();
+    const go = (S, rt) => { let n = 0; const lit = new Set(); S.traverseVisible(o => { if (o.isLight) lit.add(o); }); S.traverse(o => { if (o === S) return; undo.push([o, o.visible, o.frustumCulled, o.isInstancedMesh ? o.count : 0]); if (o.isLight) { o.visible = lit.has(o); return; } if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) { o.visible = true; return; } const m = o.material; if (!m || Array.isArray(m)) { o.visible = false; return; } const k = m.type + m.customProgramCacheKey() + (o.isInstancedMesh ? 'i' : '') + (o.isSkinnedMesh ? 's' : '') + (m.map?.id || '') + '|' + (m.normalMap?.id || '') + m.side + m.transparent + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) + (m.vertexColors ? 'c' : '') + m.alphaTest; if (seen.has(k)) { o.visible = false; return; } seen.add(k); n++; o.visible = true; o.frustumCulled = false; if (o.isInstancedMesh && !o.count) o.count = 1; const g = o.geometry; if (g.isInstancedBufferGeometry && !g.instanceCount) { undo.push([g]); g.instanceCount = 1; } });
+      if (n) { rt.viewport.set(0, 0, 8, 8); rt.scissor.set(0, 0, 8, 8); rt.scissorTest = true; r.setRenderTarget(rt); r.render(S, cam); rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height); rt.scissorTest = false; } return n; };
+    let n = 0; try { r.shadowMap.needsUpdate = true; scene.traverse(o => { if (o.isDirectionalLight) o.shadow.needsUpdate = true; }); n = go(scene, this.rtS); r.shadowMap.needsUpdate = false; n += go(this.waterScene, this.rtC) + go(this.fxScene, this.rtC); } catch (e) { console.warn('prime', e?.message || e); } finally { for (let i = undo.length - 1; i >= 0; i--) { const [o, v, f, c] = undo[i]; if (o.isBufferGeometry) o.instanceCount = 0; else { o.visible = v; o.frustumCulled = f; if (o.isInstancedMesh) o.count = c; } } r.setRenderTarget(keep); } return n;
   }
   timer(on) { // GPU 프레임 시간
     const gl = this.gl ||= this.r.getContext(); if (this.tq === undefined) { this.tq = gl.getExtension('EXT_disjoint_timer_query_webgl2') || null; this.tc = 0; } const E = this.tq; if (!E) return; if (on) { if (this.qy && !this.qa) { if (gl.getQueryParameter(this.qy, gl.QUERY_RESULT_AVAILABLE)) { if (!gl.getParameter(E.GPU_DISJOINT_EXT)) { const m = gl.getQueryParameter(this.qy, gl.QUERY_RESULT) / 1e6; if (m > .05 && m < 200) this.gpuMs = this.gpuMs ? this.gpuMs * .8 + m * .2 : m; } gl.deleteQuery(this.qy); this.qy = null; } } if (!this.qy && this.tc++ % 6 === 0) { this.qy = gl.createQuery(); gl.beginQuery(E.TIME_ELAPSED_EXT, this.qy); this.qa = true; } } else if (this.qa) { gl.endQuery(E.TIME_ELAPSED_EXT); this.qa = false; }

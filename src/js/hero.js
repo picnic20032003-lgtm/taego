@@ -1,6 +1,7 @@
 // 탐험가 캐릭터: 실제 사람 체형 + 필드 재킷 + 천 물리(코트 자락·스카프)
 import * as THREE from 'three';
-import { G, patch } from './gfx.js';
+import { G, patch, PHONE } from './gfx.js';
+import { skinDepth } from './dino-model.js';
 import { pack, pos3, uv2, tex, upgrade } from './pack.js';
 const V3 = THREE.Vector3;
 let shared = null;
@@ -18,7 +19,7 @@ export async function loadHeroAsset() {
     hair: M('hair', { map: hair, roughness: .48, side: THREE.DoubleSide, alphaTest: .42 }, { col: 'diffuseColor.rgb*=.55;' }), brow: M('hair', { map: brow, roughness: .8, side: THREE.DoubleSide, alphaTest: .35 }, { col: 'diffuseColor.rgb*=.55;' }), lash: M('hair', { map: lash, roughness: .8, side: THREE.DoubleSide, alphaTest: .35 }, { col: 'diffuseColor.rgb*=.55;' }),
     cloth: patch(new THREE.MeshStandardMaterial({ map: cc, normalMap: cn, roughness: .86, side: THREE.DoubleSide, color: 0x7d6c4c }), { key: 'h_cloth', fColor: wet, fHead: 'varying float vAo;', vHead: 'attribute float aAo; varying float vAo;', vMain: 'vAo=aAo;', fRough: 'float roughnessFactor=mix(.86,.4,uWet*.8);', fLight: 'reflectedLight.indirectDiffuse*=vAo; reflectedLight.directDiffuse*=mix(.7,1.,vAo); if(!gl_FrontFacing){reflectedLight.indirectDiffuse*=.45;}' }),
   }; m.scarf = m.cloth.clone(); m.scarf.onBeforeCompile = m.cloth.onBeforeCompile; m.scarf.customProgramCacheKey = m.cloth.customProgramCacheKey; m.scarf.color.set(0x8d3a26);
-  const geos = K.h.m.map(({ n: name }) => { const q = K.m[name], A = q.a, g = new THREE.BufferGeometry(), at = (k, t, norm) => g.setAttribute(k, new THREE.BufferAttribute(t.a, t.s, norm)); g.setIndex(new THREE.BufferAttribute(q.i[0], 1)); g.setAttribute('position', new THREE.BufferAttribute(pos3(A.p, q.mn, q.sz), 3)); at('normal', A.n, true); g.setAttribute('uv', new THREE.BufferAttribute(uv2(A.u, q.u0, q.us), 2)); at('aCol', A.c, true); at('skinIndex', A.j); at('skinWeight', A.w, true); return { name, g }; });
+  const geos = K.h.m.map(({ n: name }) => { const q = K.m[name], A = q.a, g = new THREE.BufferGeometry(), at = (k, t, norm) => g.setAttribute(k, new THREE.BufferAttribute(t.a, t.s, norm)); { const [A0, A1] = q.i; if (A1) { const I = new A0.constructor(A0.length + A1.length); I.set(A0); I.set(A1, A0.length); g.setIndex(new THREE.BufferAttribute(I, 1)); g.userData.r = [[0, A0.length], [A0.length, A1.length]]; } else g.setIndex(new THREE.BufferAttribute(A0, 1)); } g.setAttribute('position', new THREE.BufferAttribute(pos3(A.p, q.mn, q.sz), 3)); at('normal', A.n, true); g.setAttribute('uv', new THREE.BufferAttribute(uv2(A.u, q.u0, q.us), 2)); at('aCol', A.c, true); at('skinIndex', A.j); at('skinWeight', A.w, true); return { name, g }; });
   return shared = { J, ar: () => ibm, geos, m };
 }
 /* PC: 옷과 피부를 선명한 그림으로 */
@@ -28,12 +29,14 @@ export function makeHero(S, tint) {
   const nodes = J.nodes.map((n, i) => { const o = jset.has(i) ? new THREE.Bone() : new THREE.Object3D(); o.name = n.name.replace(/[:]/g, ''); if (n.translation) o.position.fromArray(n.translation); if (n.rotation) o.quaternion.fromArray(n.rotation); if (n.scale) o.scale.fromArray(n.scale); return o; }); J.nodes.forEach((n, i) => n.children?.forEach(k => nodes[i].add(nodes[k])));
   const ib = ar(J.skin.ibm); const skel = new THREE.Skeleton(J.skin.joints.map(q => nodes[q]), J.skin.joints.map((_, z) => new THREE.Matrix4().fromArray(ib, z * 16))); const mats = m; let fit = m.fit;
   if (tint != null) { fit = m.fit.clone(); fit.onBeforeCompile = m.fit.onBeforeCompile; fit.customProgramCacheKey = m.fit.customProgramCacheKey; fit.color.set(tint); }
-  const meshes = geos.map(({ name, g }) => { const k = new THREE.SkinnedMesh(g, name === 'fit' ? fit : mats[name]); k.name = name; k.bind(skel, new THREE.Matrix4()); k.castShadow = name !== 'lash' && name !== 'brow'; k.receiveShadow = true; k.frustumCulled = false; nodes[0].add(k); return k; });
+  const meshes = geos.map(({ name, g }) => { const k = new THREE.SkinnedMesh(g, name === 'fit' ? fit : mats[name]); k.name = name; k.bind(skel, new THREE.Matrix4()); k.castShadow = name !== 'lash' && name !== 'brow'; k.receiveShadow = true; k.frustumCulled = false; const r = g.userData.r; if (r) { const m = r[PHONE ? 1 : 0], s = r[1]; k.onBeforeRender = () => g.setDrawRange(m[0], m[1]); k.onBeforeShadow = (R, o, c, sc) => { if (PHONE && sc.right > 50) g.setDrawRange(0, 0); else g.setDrawRange(s[0], s[1]); }; } if (name !== 'hair') k.customDepthMaterial = skinDepth; nodes[0].add(k); return k; });
   const root = new THREE.Group(); root.add(nodes[0]); const mixer = null; const clips = {}; if (0) for (const A of J.anims) clips[A.name] = new THREE.AnimationClip(A.name, -1, A.ch.map(([n, p, i, o]) => { const N = nodes[n].name; return p === 'rotation' ? new THREE.QuaternionKeyframeTrack(`${N}.quaternion`, ar(i), ar(o)) : new THREE.VectorKeyframeTrack(`${N}.position`, ar(i), ar(o)); }));
   const bone = {}; nodes.forEach(n => bone[n.name.replace('mixamorig', '')] = n); const cloth = new ClothSet(J, skel, bone, m, tint); return { root, inner: nodes[0], mixer, clips, bone, meshes, mat: fit, cloth, h2: true };
 }
 /* 천 물리: 위쪽 가장자리는 옷에 고정, 나머지는 베를레 적분 + 다리·몸통 캡슐 충돌 */
 const a = new V3(), b = new V3(), c = new V3(), d = new V3(), M4 = new THREE.Matrix4();
+/* 천 법선: 임시 객체 없이 */
+function normals(s) { const { P, cols, rows } = s, na = s.g.attributes.normal, N = na.array; for (let r = 0; r < rows; r++) for (let i = 0; i < cols; i++) { const q = (r * cols + i) * 3, l = (r * cols + Math.max(0, i - 1)) * 3, e = (r * cols + Math.min(cols - 1, i + 1)) * 3, u = (Math.max(0, r - 1) * cols + i) * 3, d = (Math.min(rows - 1, r + 1) * cols + i) * 3; const ax = P[e] - P[l], ay = P[e + 1] - P[l + 1], az = P[e + 2] - P[l + 2], bx = P[u] - P[d], by = P[u + 1] - P[d + 1], bz = P[u + 2] - P[d + 2]; const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, k = 1 / (Math.sqrt(x * x + y * y + z * z) || 1); N[q] = x * k; N[q + 1] = y * k; N[q + 2] = z * k; } na.needsUpdate = true; }
 class ClothSet {
   constructor(J, skel, bone, m, tint) {
     this.skel = skel; this.bone = bone; this.group = new THREE.Group(); this.sheets = []; this.names = J.skin.names; this.first = true; this.acc = 0;
@@ -61,7 +64,7 @@ class ClothSet {
           for (const C of this.caps) { const A = C.A, B = C.B; const ex = B.x - A.x, ey = B.y - A.y, ez = B.z - A.z, L = ex * ex + ey * ey + ez * ez; for (let q = cols * 3; q < P.length; q += 3) { let u = ((P[q] - A.x) * ex + (P[q + 1] - A.y) * ey + (P[q + 2] - A.z) * ez) / L; u = u < 0 ? 0 : u > 1 ? 1 : u; const x = P[q] - A.x - ex * u, y = P[q + 1] - A.y - ey * u, z = P[q + 2] - A.z - ez * u; const R = C.ra + (C.rb - C.ra) * u, D = x * x + y * y + z * z; if (D < R * R && D > 1e-9) { const l = Math.sqrt(D), f = (R - l) / l; P[q] += x * f; P[q + 1] += y * f; P[q + 2] += z * f; O[q] += (P[q] - O[q]) * .25; O[q + 2] += (P[q + 2] - O[q + 2]) * .25; } } }
         }
       }
-      s.pa.needsUpdate = true; s.g.computeVertexNormals();
+      s.pa.needsUpdate = true; normals(s);
     } this.first = false;
   }
   dispose() { this.sheets.forEach(s => s.g.dispose()); this.group.removeFromParent(); }
