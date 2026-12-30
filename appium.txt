@@ -1,0 +1,12 @@
+[38;5;79m[8ff11ac3][0m[38;5;156m[XCUITestDriver@e99f][0m Reset: failed to terminate Simulator application with id "com.apple.mobilesafari"
+[38;5;79m[8ff11ac3][0m[38;5;156m[XCUITestDriver@e99f][0m NativeSimError: Device 'FC67E6B0-AA11-4A98-B330-1A05649FBB2D' did not finish booting within 120000ms
+    at wrapNativeError (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/node_modules/@appium/coresim/lib/src/errors.js:93:19)
+    at runCatchingAsync (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/node_modules/@appium/coresim/lib/src/utils/run-catching.js:8:9)
+    at async SimulatorXcode15.waitForBoot (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/node_modules/appium-ios-simulator/build/lib/extensions/lifecycle.js:106:5)
+    at async SimulatorXcode15.run (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/node_modules/appium-ios-simulator/build/lib/extensions/ui-client.js:212:9)
+    at async XCUITestDriver.startSim (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/commands/simulator.js:68:5)
+    at async XCUITestDriver.initSimulator (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/commands/simulator.js:13:5)
+    at async XCUITestDriver.setupDevice (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/driver.js:915:13)
+    at async XCUITestDriver.start (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/driver.js:802:9)
+    at async file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/driver.js:397:17
+    at async startups.acquire.timeout (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/session-claim-handler.js:74:17)

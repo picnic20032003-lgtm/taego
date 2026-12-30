@@ -1,0 +1,49 @@
+com.apple.CoreSimulator.SimRuntime.iOS-26-2 iPhone 17
+Traceback (most recent call last):
+  File "/Users/runner/work/taego/taego/ci/run.py", line 9, in <module>
+    D=webdriver.Remote('http://127.0.0.1:4723',options=o); D.implicitly_wait(2); n=[0]
+  File "/Users/runner/work/taego/taego/v/lib/python3.15/site-packages/appium/webdriver/webdriver.py", line 286, in __init__
+    super().__init__(
+    ~~~~~~~~~~~~~~~~^
+        command_executor=command_executor,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+        client_config=client_config,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/Users/runner/work/taego/taego/v/lib/python3.15/site-packages/selenium/webdriver/remote/webdriver.py", line 358, in __init__
+    self.start_session(capabilities)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/Users/runner/work/taego/taego/v/lib/python3.15/site-packages/appium/webdriver/webdriver.py", line 441, in start_session
+    response = self.execute(RemoteCommand.NEW_SESSION, w3c_caps)
+  File "/Users/runner/work/taego/taego/v/lib/python3.15/site-packages/appium/webdriver/webdriver.py", line 464, in execute
+    return super().execute(driver_command, params)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/work/taego/taego/v/lib/python3.15/site-packages/selenium/webdriver/remote/webdriver.py", line 569, in execute
+    self.error_handler.check_response(response)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/Users/runner/work/taego/taego/v/lib/python3.15/site-packages/appium/webdriver/errorhandler.py", line 47, in check_response
+    super().check_response({'status': error, 'value': value})
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/runner/work/taego/taego/v/lib/python3.15/site-packages/selenium/webdriver/remote/errorhandler.py", line 234, in check_response
+    raise exception_class(message, screen, stacktrace)
+selenium.common.exceptions.WebDriverException: Message: Device 'FC67E6B0-AA11-4A98-B330-1A05649FBB2D' did not finish booting within 120000ms
+Stacktrace:
+UnknownError: Device 'FC67E6B0-AA11-4A98-B330-1A05649FBB2D' did not finish booting within 120000ms
+    at getResponseForW3CError (file:///opt/homebrew/lib/node_modules/appium/node_modules/@appium/base-driver/build/lib/protocol/errors.js:666:36)
+    at buildErrorResponse (file:///opt/homebrew/lib/node_modules/appium/node_modules/@appium/base-driver/build/lib/protocol/route-handler.js:305:12)
+    at asyncHandler (file:///opt/homebrew/lib/node_modules/appium/node_modules/@appium/base-driver/build/lib/protocol/route-handler.js:107:41)
+    at async newSessionHandler (file:///opt/homebrew/lib/node_modules/appium/node_modules/@appium/base-driver/build/lib/protocol/route-handler.js:120:20)
+The above error is caused by
+NativeSimError: Device 'FC67E6B0-AA11-4A98-B330-1A05649FBB2D' did not finish booting within 120000ms
+    at wrapNativeError (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/node_modules/@appium/coresim/lib/src/errors.js:93:19)
+    at runCatchingAsync (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/node_modules/@appium/coresim/lib/src/utils/run-catching.js:8:9)
+    at async SimulatorXcode15.waitForBoot (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/node_modules/appium-ios-simulator/build/lib/extensions/lifecycle.js:106:5)
+    at async SimulatorXcode15.run (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/node_modules/appium-ios-simulator/build/lib/extensions/ui-client.js:212:9)
+    at async XCUITestDriver.startSim (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/commands/simulator.js:68:5)
+    at async XCUITestDriver.initSimulator (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/commands/simulator.js:13:5)
+    at async XCUITestDriver.setupDevice (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/driver.js:915:13)
+    at async XCUITestDriver.start (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/driver.js:802:9)
+    at async file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/driver.js:397:17
+    at async startups.acquire.timeout (file:///Users/runner/.appium/node_modules/appium-xcuitest-driver/build/lib/session-claim-handler.js:74:17)
