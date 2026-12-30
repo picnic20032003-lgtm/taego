@@ -1,0 +1,23 @@
+name: iphone-test
+on: { push: { branches: [iphone-test] } }
+permissions: { contents: write }
+concurrency: { group: iphone, cancel-in-progress: true }
+jobs:
+  sim:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools
+        run: |
+          npm i -g appium >/dev/null 2>&1; appium driver install xcuitest 2>&1 | tail -2; python3 -m venv v; v/bin/pip -q install Appium-Python-Client
+      - name: run
+        run: |
+          mkdir -p out; xcodebuild -version > out/env.txt; sw_vers >> out/env.txt; xcrun simctl list devices available >> out/env.txt
+          (python3 -m http.server 8000 > out/http.txt 2>&1 &) ; (appium --log-level warn --allow-insecure '*:*' > out/appium.txt 2>&1 &) ; sleep 8
+          v/bin/python ci/run.py > out/run.txt 2>&1 || true
+          tail -c 200000 out/appium.txt > out/a.txt; mv out/a.txt out/appium.txt; tail -40 out/run.txt
+      - name: save
+        if: always()
+        run: |
+          cp -r out /tmp/out; cd /tmp/out; git init -q -b iphone-out; git config user.name ci; git config user.email ci@users.noreply.github.com; git add -A; git commit -qm "$GITHUB_SHA"; git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" iphone-out
